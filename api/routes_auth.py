@@ -25,6 +25,7 @@ from common.audit import (
     ACTION_USER_CREATE,
     OUTCOME_DENIED,
     OUTCOME_FAILED,
+    OUTCOME_STARTED,
     OUTCOME_SUCCESS,
     audit_event,
 )
@@ -414,6 +415,14 @@ async def create_user(req: CreateUserRequest, authorization: str = Header(None))
         _ADMIN_ACTION_CONTEXT.clear()
 
     store = get_store()
+    audit_event(
+        action=ACTION_USER_CREATE,
+        outcome=OUTCOME_STARTED,
+        actor_id=str(payload.get("sub") or "unknown"),
+        resource_type="user",
+        resource_id=req.user_id,
+        metadata={"roles": list(req.roles or []), "departments": list(req.departments or [])},
+    )
     try:
         user = store.create_user(
             req.user_id,
@@ -458,7 +467,27 @@ async def update_user_roles(user_id: str, req: UpdateRolesRequest, authorization
         _ADMIN_ACTION_CONTEXT.clear()
 
     store = get_store()
-    user = store.update_user_roles(user_id, req.roles, req.departments)
+    audit_event(
+        action=ACTION_ROLE_UPDATE,
+        outcome=OUTCOME_STARTED,
+        actor_id=str(payload.get("sub") or "unknown"),
+        resource_type="user",
+        resource_id=user_id,
+        metadata={"roles": list(req.roles or []), "departments": list(req.departments or [])},
+    )
+    try:
+        user = store.update_user_roles(user_id, req.roles, req.departments)
+    except ValueError as exc:
+        audit_event(
+            action=ACTION_ROLE_UPDATE,
+            outcome=OUTCOME_FAILED,
+            actor_id=str(payload.get("sub") or "unknown"),
+            resource_type="user",
+            resource_id=user_id,
+            reason="invalid role or department assignment",
+            metadata={"error_type": type(exc).__name__},
+        )
+        raise HTTPException(status_code=400, detail="角色或部门配置无效") from exc
     if user is None:
         audit_event(
             action=ACTION_ROLE_UPDATE,

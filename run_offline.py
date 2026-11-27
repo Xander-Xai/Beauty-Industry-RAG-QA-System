@@ -11,6 +11,7 @@ import sys
 from common.audit import (
     ACTION_EPOCH_SEAL,
     OUTCOME_FAILED,
+    OUTCOME_STARTED,
     OUTCOME_SUCCESS,
     audit_event,
 )
@@ -252,6 +253,14 @@ def _handle_seal_epoch(args) -> int:
     from offline.source_trust import audit_activation_refused
 
     builder = configured_snapshot_builder()
+    audit_event(
+        action=ACTION_EPOCH_SEAL,
+        outcome=OUTCOME_STARTED,
+        actor_id=CLI_ACTOR_ID,
+        resource_type="knowledge_epoch",
+        resource_id=args.epoch,
+        metadata={"skip_validation": bool(args.skip_validation), "operator": _operator_name()},
+    )
     if args.skip_validation:
         builder.seal(args.epoch)
         logger.warning(
