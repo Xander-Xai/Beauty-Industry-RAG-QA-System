@@ -42,6 +42,7 @@ import json
 import os
 import sys
 import types
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -450,6 +451,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - linear validatio
     )
 
     # ── Redis cache-key epoch / permission isolation (optional) ─────────────
+    rclient = None
+    cache_storage_keys = []
     try:
         import redis as _redis
 
@@ -457,11 +460,16 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - linear validatio
 
         rclient = _redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=15, decode_responses=True, socket_timeout=2)
         rclient.ping()
-        rclient.flushdb()
-        key_a = RedisCache.compute_cache_key("q", knowledge_version_epoch=EPOCH_A, role_mask=2, dept_mask=4)
-        key_b = RedisCache.compute_cache_key("q", knowledge_version_epoch=EPOCH_B, role_mask=2, dept_mask=4)
-        key_a_other = RedisCache.compute_cache_key("q", knowledge_version_epoch=EPOCH_A, role_mask=4, dept_mask=8)
-        rclient.setex(RedisCache._build_l2_storage_key(key_a, 2, 4), 60, json.dumps("cached-A"))
+        query = f"q-{uuid.uuid4().hex}"
+        key_a = RedisCache.compute_cache_key(query, knowledge_version_epoch=EPOCH_A, role_mask=2, dept_mask=4)
+        key_b = RedisCache.compute_cache_key(query, knowledge_version_epoch=EPOCH_B, role_mask=2, dept_mask=4)
+        key_a_other = RedisCache.compute_cache_key(query, knowledge_version_epoch=EPOCH_A, role_mask=4, dept_mask=8)
+        cache_storage_keys = [
+            RedisCache._build_l2_storage_key(key_a, 2, 4),
+            RedisCache._build_l2_storage_key(key_b, 2, 4),
+            RedisCache._build_l2_storage_key(key_a_other, 4, 8),
+        ]
+        rclient.setex(cache_storage_keys[0], 60, json.dumps("cached-A"))
         _log(key_a != key_b, "cache_key_varies_by_epoch", "cache key changes with the knowledge epoch")
         _log(
             key_a != key_a_other,
@@ -469,21 +477,26 @@ def main(argv: list[str] | None = None) -> int:  # noqa: C901 - linear validatio
             "cache key changes with the permission fingerprint",
         )
         _log(
-            rclient.get(RedisCache._build_l2_storage_key(key_b, 2, 4)) is None,
+            rclient.get(cache_storage_keys[1]) is None,
             "cache_epoch_b_misses_a",
             "epoch-B lookup misses epoch-A entry",
         )
         _log(
-            rclient.get(RedisCache._build_l2_storage_key(key_a, 4, 8)) is None,
+            rclient.get(cache_storage_keys[2]) is None,
             "cache_permission_isolation",
             "other-identity lookup misses (no cross-permission cache leak)",
         )
-        rclient.flushdb()
     except Exception as exc:  # noqa: BLE001 - Redis is optional for this script
         _log_skipped(
             "redis_check_skipped",
             f"Redis cache-isolation check skipped (Redis not reachable: {exc})",
         )
+    finally:
+        if rclient is not None and cache_storage_keys:
+            try:
+                rclient.delete(*cache_storage_keys)
+            except Exception as exc:  # noqa: BLE001 - cleanup must not target unrelated keys
+                _log_skipped("redis_test_key_cleanup_skipped", f"Redis test-key cleanup failed: {type(exc).__name__}")
 
     client.delete_collection(TEXT_COLLECTION)
     client.delete_collection(IMAGE_COLLECTION)
