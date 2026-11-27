@@ -27,6 +27,7 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [User guide](user-guide.md) · [Operations guide](operations-guide.md) · [Deployment guide](deployment-guide.md)
 - [Kubernetes deployment contract](deployment-guide-k8s.md): static contract only; Docker Compose remains canonical and a real cluster run is pending.
 - [Data administration guide](data-admin-guide.md) · [Industrial release contract](industrial-release-contract.md)
+- [Data storage governance snapshot (2026-11-27)](data-storage-governance-20261127.md) · [ADR-001: single-host storage governance](decisions/ADR-001-single-host-storage-governance.md)
 - [Configuration](../config.json) · [Environment variable template](../.env.example) · [API models](../api/models.py)
 - [Data provenance and non-affiliation boundary](../DATA_PROVENANCE.md), backed by [`DATA_MANIFEST.json`](../DATA_MANIFEST.json) and the public-boundary checker.
 - [Pre-launch checklist](pre-launch-checklist.md) · [SLO and incident runbook](slo-runbook.md)

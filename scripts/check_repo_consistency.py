@@ -75,6 +75,9 @@ CANONICAL_DOCS = [
     # new files cannot escape the consistency guard.
     *sorted((ROOT / "docs" / "agents").glob("*.md")),
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
+    # Architecture decision records are current governing documentation and
+    # must pass the same evidence/status checks as the design they record.
+    *sorted((ROOT / "docs" / "decisions").glob("*.md")),
     ROOT / "artifacts/benchmarks/README.md",
 ]
 
