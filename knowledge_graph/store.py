@@ -632,8 +632,14 @@ class Neo4jGraphStore:
             "dept_mask": _to_int(properties.get("dept_mask")),
             "role_bits": mask_bits(properties.get("role_mask")),
             "dept_bits": mask_bits(properties.get("dept_mask")),
-            "effective_from": properties.get("effective_from") or "",
-            "effective_to": properties.get("effective_to") or "",
+            # An absent validity bound must be *absent*, not an empty string:
+            # the traversal predicate tests `IS NULL`, and an empty string is
+            # neither null nor a date. Writing "" would make every relation
+            # without an end date fail an `as_of` filter, while the relational
+            # arm would keep it — the two stores would then disagree about
+            # which facts are in force.
+            "effective_from": properties.get("effective_from") or None,
+            "effective_to": properties.get("effective_to") or None,
             "source_id": str(properties.get("source_id", "")),
             "content_hash": str(properties.get("content_hash", "")),
             "properties_json": _pack_properties(properties),

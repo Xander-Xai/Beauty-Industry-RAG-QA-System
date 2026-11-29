@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from knowledge_graph.models import GraphEntity, GraphRelation
@@ -104,6 +104,22 @@ class SqlHit:
     relation_types: tuple[str, ...]
     depth: int
     object_properties: dict[str, Any]
+    #: The relation ids walked, in order. The property-graph store reports
+    #: one row per path and forbids a repeated edge inside a path; the
+    #: relation ids make the two comparable.
+    relation_ids: tuple[str, ...] = ()
+
+
+@dataclass
+class SqlTraversal:
+    """The result of one traversal, with its truncation state."""
+
+    hits: list[SqlHit] = field(default_factory=list)
+    #: True when the result cap was reached, so the answer is a prefix of the
+    #: complete answer. The property-graph store reports the same state.
+    truncated: bool = False
+    #: How many rows the traversal produced before the cap.
+    row_count: int = 0
 
 
 class SqlGraphStore:
@@ -227,6 +243,35 @@ class SqlGraphStore:
             for row in rows
         ]
 
+    def load_linkable_entities(self, *, limit: int = 100000) -> list[dict[str, Any]]:
+        """Load the entity index used for query linking.
+
+        The index is deliberately **not** epoch-filtered and **not**
+        authorisation-filtered: it is a name directory, not evidence. This
+        mirrors :meth:`knowledge_graph.store.Neo4jGraphStore.load_linkable_entities`
+        exactly, so that both arms of the ablation resolve the same mentions.
+        Every fact the traversal returns is still epoch-filtered and
+        authorisation-filtered by the query.
+        """
+        rows = self._connection.execute(
+            """
+            SELECT entity_id, entity_type, label, properties_json
+            FROM entity e
+            WHERE e.review_status = 'REVIEWED'
+            LIMIT :limit
+            """,
+            {"limit": int(limit)},
+        ).fetchall()
+        return [
+            {
+                "entity_id": row["entity_id"],
+                "node_type": row["entity_type"],
+                "label": row["label"],
+                "properties": json.loads(row["properties_json"] or "{}"),
+            }
+            for row in rows
+        ]
+
     def traverse(
         self,
         *,
@@ -241,22 +286,80 @@ class SqlGraphStore:
         hub_node_types: Sequence[str] = HUB_NODE_TYPES,
     ) -> list[SqlHit]:
         """Recursive-CTE traversal with the same bounds as the graph store."""
+        return self.traverse_with_state(
+            entity_ids=entity_ids,
+            relation_types=relation_types,
+            user_role_mask=user_role_mask,
+            user_dept_mask=user_dept_mask,
+            epoch=epoch,
+            max_depth=max_depth,
+            max_results=max_results,
+            as_of=as_of,
+            hub_node_types=hub_node_types,
+        ).hits
+
+    def traverse_with_state(
+        self,
+        *,
+        entity_ids: Sequence[str],
+        relation_types: Sequence[str],
+        user_role_mask: int,
+        user_dept_mask: int,
+        epoch: str,
+        max_depth: int = 2,
+        max_results: int = 200,
+        as_of: str | None = None,
+        hub_node_types: Sequence[str] = HUB_NODE_TYPES,
+    ) -> SqlTraversal:
+        """Recursive-CTE traversal with the same bounds and semantics as the graph store.
+
+        The relational arm exists to answer one question: *does the graph
+        database retrieve better than relational joins?* It can only answer it
+        if both arms run the same query. The semantics that matter for that
+        comparison are therefore mirrored here rather than approximated:
+
+        * the seed must belong to the requested epoch and be reviewed, exactly
+          like the property-graph seed predicate;
+        * the hub guard applies to the seed and to every intermediate node,
+          and not to the end node — the property-graph guard covers
+          ``nodes(path)[0..-1]``;
+        * a relation may not appear twice inside one path, which is what the
+          property-graph variable-length pattern enforces. Without it the CTE
+          walks an edge in both directions and reports the seed reached back
+          through a two-edge cycle, which is not a fact;
+        * the authorisation predicate applies to the relation *and* to the
+          object node, because a restricted object is still restricted even
+          when the edge that reaches it is public;
+        * an absent validity bound is null on both sides, so an ``as_of``
+          filter does not make the two stores disagree about which facts are
+          in force;
+        * the result cap counts paths on both sides, and the truncation state
+          is reported rather than silently swallowed.
+        """
         if not 1 <= max_depth <= MAX_TRAVERSAL_DEPTH:
             raise ValueError(f"max_depth {max_depth} is outside the permitted range [1, {MAX_TRAVERSAL_DEPTH}]")
         if not entity_ids or not relation_types:
-            return []
+            return SqlTraversal(hits=[], truncated=False, row_count=0)
 
         auth = authorisation_sql("r")
+        entity_auth = authorisation_sql("e")
 
         # The statement is assembled from fixed SQL fragments only. Every
         # caller-supplied value is bound as a named parameter, so the
         # interpolation below cannot carry user input.
         statement = f"""
-        WITH RECURSIVE walk(subject_id, object_id, depth, path) AS (
-            SELECT s.entity_id, r.object_id, 1, r.relation_type
+        WITH RECURSIVE walk(subject_id, object_id, depth, path, used) AS (
+            SELECT s.entity_id, r.object_id, 1, r.relation_type, json_array(r.relation_id)
             FROM entity s
             JOIN relation r ON r.subject_id = s.entity_id
             WHERE s.entity_id IN (SELECT value FROM json_each(:entity_ids))
+              AND s.doc_version_epoch = :epoch
+              AND s.review_status = 'REVIEWED'
+              AND NOT EXISTS (
+                  SELECT 1 FROM entity hub
+                  WHERE hub.entity_id = s.entity_id
+                    AND hub.entity_type IN (SELECT value FROM json_each(:hub_node_types))
+              )
               AND r.relation_type IN (SELECT value FROM json_each(:relation_types))
               AND r.review_status = 'REVIEWED'
               AND r.doc_version_epoch = :epoch
@@ -264,10 +367,17 @@ class SqlGraphStore:
               AND (:as_of IS NULL OR (r.effective_from IS NULL OR r.effective_from <= :as_of))
               AND (:as_of IS NULL OR (r.effective_to IS NULL OR r.effective_to >= :as_of))
             UNION ALL
-            SELECT s.entity_id, r.subject_id, 1, r.relation_type
+            SELECT s.entity_id, r.subject_id, 1, r.relation_type, json_array(r.relation_id)
             FROM entity s
             JOIN relation r ON r.object_id = s.entity_id
             WHERE s.entity_id IN (SELECT value FROM json_each(:entity_ids))
+              AND s.doc_version_epoch = :epoch
+              AND s.review_status = 'REVIEWED'
+              AND NOT EXISTS (
+                  SELECT 1 FROM entity hub
+                  WHERE hub.entity_id = s.entity_id
+                    AND hub.entity_type IN (SELECT value FROM json_each(:hub_node_types))
+              )
               AND r.relation_type IN (SELECT value FROM json_each(:relation_types))
               AND r.review_status = 'REVIEWED'
               AND r.doc_version_epoch = :epoch
@@ -275,10 +385,12 @@ class SqlGraphStore:
               AND (:as_of IS NULL OR (r.effective_from IS NULL OR r.effective_from <= :as_of))
               AND (:as_of IS NULL OR (r.effective_to IS NULL OR r.effective_to >= :as_of))
             UNION ALL
-            SELECT w.subject_id, r.object_id, w.depth + 1, w.path || ',' || r.relation_type
+            SELECT w.subject_id, r.object_id, w.depth + 1, w.path || ',' || r.relation_type,
+                   json_insert(w.used, '$[#]', r.relation_id)
             FROM walk w
             JOIN relation r ON r.subject_id = w.object_id
             WHERE w.depth < :max_depth
+              AND NOT EXISTS (SELECT 1 FROM json_each(w.used) WHERE value = r.relation_id)
               AND r.relation_type IN (SELECT value FROM json_each(:relation_types))
               AND r.review_status = 'REVIEWED'
               AND r.doc_version_epoch = :epoch
@@ -291,10 +403,12 @@ class SqlGraphStore:
                     AND hub.entity_type IN (SELECT value FROM json_each(:hub_node_types))
               )
             UNION ALL
-            SELECT w.subject_id, r.subject_id, w.depth + 1, w.path || ',' || r.relation_type
+            SELECT w.subject_id, r.subject_id, w.depth + 1, w.path || ',' || r.relation_type,
+                   json_insert(w.used, '$[#]', r.relation_id)
             FROM walk w
             JOIN relation r ON r.object_id = w.object_id
             WHERE w.depth < :max_depth
+              AND NOT EXISTS (SELECT 1 FROM json_each(w.used) WHERE value = r.relation_id)
               AND r.relation_type IN (SELECT value FROM json_each(:relation_types))
               AND r.review_status = 'REVIEWED'
               AND r.doc_version_epoch = :epoch
@@ -310,11 +424,13 @@ class SqlGraphStore:
         SELECT w.subject_id AS subject_id, w.object_id AS object_id,
                e.entity_type AS object_type, e.label AS object_label,
                w.path AS relation_types, w.depth AS depth,
+               w.used AS relation_ids,
                e.properties_json AS properties_json
         FROM walk w
         JOIN entity e ON e.entity_id = w.object_id
         WHERE e.review_status = 'REVIEWED'
           AND e.doc_version_epoch = :epoch
+          AND {entity_auth}
         ORDER BY w.depth, w.object_id
         LIMIT :max_results
         """
@@ -333,7 +449,7 @@ class SqlGraphStore:
                 "user_dept_mask": int(user_dept_mask),
             },
         ).fetchall()
-        return [
+        hits = [
             SqlHit(
                 subject_id=row["subject_id"],
                 object_id=row["object_id"],
@@ -342,9 +458,15 @@ class SqlGraphStore:
                 relation_types=tuple(str(row["relation_types"]).split(",")),
                 depth=int(row["depth"]),
                 object_properties=json.loads(row["properties_json"] or "{}"),
+                relation_ids=tuple(json.loads(row["relation_ids"] or "[]")),
             )
             for row in rows
         ]
+        return SqlTraversal(
+            hits=hits,
+            truncated=len(rows) >= int(max_results),
+            row_count=len(rows),
+        )
 
     def count_nodes(self) -> int:
         return int(self._connection.execute("SELECT count(*) FROM entity").fetchone()[0])

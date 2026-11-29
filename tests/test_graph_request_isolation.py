@@ -333,8 +333,8 @@ def test_pipeline_publishes_only_the_graph_payload_of_its_own_request(monkeypatc
     """The pipeline must not read a graph payload from the manager's state."""
     from core.pipeline import OnlineRAGPipeline
     from core.pipeline_context import RequestContext
-    from tests.test_pipeline_ordering import _setup_pipeline_mocks
     from retrieval.parallel_recall import ParallelRecallOutcome
+    from tests.test_pipeline_ordering import _setup_pipeline_mocks
 
     pipeline = OnlineRAGPipeline()
     _setup_pipeline_mocks(pipeline)

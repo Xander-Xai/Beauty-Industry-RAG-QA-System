@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 _SHA256 = re.compile(r"^[a-f0-9]{64}$")
 _EPOCH = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
@@ -23,6 +24,45 @@ _EPOCH = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 def industrial_enabled() -> bool:
     return os.environ.get("RAG_RELEASE_PROFILE", "").strip() == "industrial"
+
+
+def graph_capability_enabled(config: Mapping[str, Any] | None = None) -> bool:
+    """Whether the graph retrieval path may run at all.
+
+    The graph path is **off by default** and the industrial profile refuses it
+    outright: it is not part of the reviewed release contract. The switch is
+    read here, in the release contract, so that "off" is a fact the deployment
+    can be asked about rather than a flag nobody consults.
+    """
+    if industrial_enabled():
+        return False
+    cfg = config if config is not None else _current_config()
+    graph_cfg = cfg.get("graph", {}) or {}
+    return bool(graph_cfg.get("enabled", False))
+
+
+def rule_engine_capability_enabled(config: Mapping[str, Any] | None = None) -> bool:
+    """Whether the deterministic rule engine may publish verdicts online.
+
+    The rule engine does not need Neo4j — that is why its switch is separate —
+    but the *online closure* it needs (query → intent → authorised formula
+    facts → rule match → deterministic computation → typed verdict → evidence
+    check → final answer) is not in place, and the approved corpus holds no
+    product or formula records to feed it. The switch is therefore closed, and
+    the industrial profile refuses it as well.
+    """
+    if industrial_enabled():
+        return False
+    cfg = config if config is not None else _current_config()
+    graph_cfg = cfg.get("graph", {}) or {}
+    rule_cfg = graph_cfg.get("rule_engine", {}) or {}
+    return bool(rule_cfg.get("enabled", False))
+
+
+def _current_config() -> Mapping[str, Any]:
+    from common.config import get_config_dict
+
+    return get_config_dict()
 
 
 def china_today() -> date:
@@ -192,6 +232,19 @@ def validate_industrial_startup(config: dict) -> None:
     )
     if any(not os.environ.get(k, "").strip() for k in required):
         raise RuntimeError("industrial profile is missing provisioned credentials or endpoints")
+    # Capabilities that are not part of the reviewed release contract are
+    # refused at startup, not merely switched off at request time: an
+    # unreviewed capability that fails open somewhere else is still a
+    # capability.
+    graph_cfg = config.get("graph", {}) or {}
+    if graph_cfg.get("enabled", False):
+        raise RuntimeError(
+            "industrial profile refuses the graph retrieval path: it is not in the reviewed release contract"
+        )
+    if (graph_cfg.get("rule_engine", {}) or {}).get("enabled", False):
+        raise RuntimeError(
+            "industrial profile refuses the deterministic rule engine: it is not in the reviewed release contract"
+        )
     private = serialization.load_pem_private_key(Path(os.environ["JWT_PRIVATE_KEY_PATH"]).read_bytes(), password=None)
     public = serialization.load_pem_public_key(Path(os.environ["JWT_PUBLIC_KEY_PATH"]).read_bytes())
     if not isinstance(private, rsa.RSAPrivateKey) or not isinstance(public, rsa.RSAPublicKey):

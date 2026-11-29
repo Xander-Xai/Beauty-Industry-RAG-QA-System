@@ -445,8 +445,7 @@ class ParallelRecallManager:
                         # projection. Only this request's payload is kept.
                         if not isinstance(outcome, GraphPathOutcome):
                             raise TypeError(
-                                "the graph retrieval path must return a GraphPathOutcome, "
-                                f"got {type(outcome).__name__}"
+                                f"the graph retrieval path must return a GraphPathOutcome, got {type(outcome).__name__}"
                             )
                         results = outcome.results
                         graph_result = outcome.graph_result

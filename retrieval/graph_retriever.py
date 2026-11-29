@@ -33,6 +33,7 @@ from decimal import Decimal
 from typing import Any
 
 from common.auth import is_document_authorized
+from common.release_contract import rule_engine_capability_enabled
 from knowledge_graph.disambiguation import (
     IngredientResolver,
     build_registry,
@@ -434,9 +435,24 @@ class _RowEntity:
         self.properties = properties
 
 
+class RuleEngineDisabled(RuntimeError):
+    """Raised when a deterministic rule check is attempted while the capability is off."""
+
+
 @dataclass
 class RuleCheckService:
-    """Run the deterministic rule engine against a formula fact."""
+    """Run the deterministic rule engine against a formula fact.
+
+    This is the **online-facing** entry point to the rule engine. It is gated:
+    the capability is closed by default, the industrial profile refuses it
+    outright, and a caller that reaches it while the capability is off gets an
+    error rather than a verdict.
+
+    The offline benchmark paths (``benchmarks/graph_retrieval.py``,
+    ``benchmarks/graph_ablation.py``) drive :class:`rules.engine.RuleEngine`
+    directly and are deliberately not gated by the online switch — they are
+    experiments, not a service.
+    """
 
     engine: Any
     #: When true, a missing rule set must not silently produce "no problem".
@@ -444,6 +460,12 @@ class RuleCheckService:
 
     def check(self, formula: Any, *, as_of: Any = None, mode: Any = None) -> list[RuleFinding]:
         from rules.types import EvaluationMode
+
+        if not rule_engine_capability_enabled():
+            raise RuleEngineDisabled(
+                "the deterministic rule engine is not an admitted online capability; "
+                "see docs/decisions/ADR-002-knowledge-graph.md"
+            )
 
         outcomes = self.engine.evaluate(
             formula,
@@ -475,4 +497,5 @@ __all__ = [
     "GraphRetriever",
     "LINKABLE_TYPES",
     "RuleCheckService",
+    "RuleEngineDisabled",
 ]

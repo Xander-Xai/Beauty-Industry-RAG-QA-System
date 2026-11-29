@@ -547,3 +547,41 @@ def test_traversal_without_a_timeout_does_not_invent_one():
         budget=GraphBudget(max_depth=2, max_results=10, timeout_ms=0),
     )
     assert recorder["timeouts"][-1] is None
+
+
+def test_an_absent_validity_bound_is_written_as_absent():
+    """An absent end date must be absent, not an empty string.
+
+    The traversal predicate tests ``IS NULL``, and an empty string is neither
+    null nor a date: with ``as_of`` set, ``"" >= "2022-06-01"`` is false and
+    every relation without an end date was rejected — while the relational arm
+    kept it.
+    """
+    store, recorder = _fake_store(mode="write")
+    relation = GraphRelation(
+        relation_id="rel:test:no-dates",
+        relation_type="BELONGS_TO",
+        subject_id="ingredient:a",
+        object_id="ingredient:b",
+        subject_type="Ingredient",
+        object_type="Ingredient",
+        properties={
+            "source_id": "src",
+            "doc_id": "doc",
+            "content_hash": "a" * 64,
+            "ontology_version": "v",
+            "graph_version": "g",
+            "doc_version_epoch": "e",
+            "role_mask": 0,
+            "dept_mask": 0,
+            "review_status": "REVIEWED",
+            "provenance": "p",
+            "extraction_method": "DETERMINISTIC_PARSE",
+            "confidence": "1",
+        },
+    )
+    store.write_relations([relation])
+    _statement, parameters = recorder["statements"][-1]
+    row = parameters["rows"][0]
+    assert row["effective_from"] is None
+    assert row["effective_to"] is None

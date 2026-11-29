@@ -157,6 +157,21 @@ class RuleDefinition:
     #: Free-text caveat attached to every verdict produced by this rule.
     notes: str = ""
 
+    def __post_init__(self) -> None:
+        # The limit is compared against a measured concentration with an
+        # exact ``Decimal`` comparison, so it must be a ``Decimal`` too. A
+        # string or a float that reaches the comparison raises ``TypeError``
+        # deep inside the engine; coercing here turns that into a rejected
+        # input, the same way :class:`FormulaFact` does for concentrations.
+        value = self.max_concentration
+        if value is None:
+            return
+        if isinstance(value, Decimal):
+            return
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            raise ValueError(f"max_concentration must be a decimal, got {type(value).__name__}")
+        object.__setattr__(self, "max_concentration", Decimal(str(value)))
+
     def in_force_at(self, moment: date) -> bool:
         if self.effective_from is not None and moment < self.effective_from:
             return False
