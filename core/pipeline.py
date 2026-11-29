@@ -362,6 +362,17 @@ class OnlineRAGPipeline:
                             recall_top_k[path_key] = {**recall_top_k[path_key], "top_k": 300}
                     if clip_use and "clip_visual" in recall_top_k:
                         recall_top_k["clip_visual"] = {**recall_top_k["clip_visual"], "top_k": clip_top_k}
+
+                    # 图谱检索路：只在本次问题确实被判定为实体/关系/多跳/法规影响
+                    # 类问题时启用；普通文档问答保持原有路径不变。
+                    graph_decision = self._decide_graph_path(ctx)
+                    if graph_decision is not None and "graph_retrieval" in recall_top_k:
+                        recall_top_k["graph_retrieval"] = {
+                            **recall_top_k["graph_retrieval"],
+                            "enabled": True,
+                        }
+                        ctx.graph_query_type = graph_decision.query_type.value
+
                     rrf_weights = self._build_rrf_weights(
                         business_type=business_type,
                         is_visual_relevant=clip_use and clip_top_k > 20,
@@ -390,6 +401,12 @@ class OnlineRAGPipeline:
                     ctx.recall_results, config.get("knowledge_version_epoch", "default")
                 )
                 ctx.record_timing("parallel_recall", (time.time() - t_recall) * 1000)
+
+                # 图谱检索的类型化结果：它与扁平召回列表分开保存，CrossEncoder
+                # 的排序不会覆盖或丢弃图谱事实与规则判定。
+                graph_result = getattr(self.parallel_recall, "_last_graph_result", None)
+                if graph_result is not None:
+                    ctx.graph_result = graph_result
 
                 # PRD §12: Track CLIP sync timeout
                 ctx.clip_sync_timeout = clip_use and not any(r.source == "clip_visual" for r in ctx.recall_results)
@@ -762,6 +779,37 @@ class OnlineRAGPipeline:
         }
         return hashlib.sha256(json.dumps(scoped, sort_keys=True).encode()).hexdigest()
 
+    def _decide_graph_path(self, ctx):
+        """Decide whether this request should use the graph retrieval path.
+
+        The decision is deliberately conservative. The graph path is used only
+        when
+
+        * the graph capability is enabled in the configuration, and
+        * the graph database is reachable, and
+        * the question links to at least one entity that exists in the graph.
+
+        A question that does not link to an entity keeps the existing
+        retrieval path untouched.
+        """
+        graph_cfg = config.get("graph", {}) or {}
+        if not graph_cfg.get("enabled", False):
+            return None
+        if industrial_enabled():
+            # The industrial profile is fail-closed: the graph path is not
+            # part of the reviewed release contract yet.
+            return None
+        try:
+            manager = self.parallel_recall
+            retriever = manager.graph_retriever
+            decision = retriever.route(ctx.rewrite_result.rewritten_query)
+        except Exception as exc:
+            logger.debug(f"graph path unavailable, keeping the document path: {exc}")
+            return None
+        if not decision.uses_graph:
+            return None
+        return decision
+
     def _build_clip_filter(self, ctx):
         """构建 CLIP 异步召回的 Qdrant Filter（与文本一致遵循 active epoch）"""
         from auth.bitmask_rbac import build_qdrant_image_filter
@@ -1057,6 +1105,7 @@ class OnlineRAGPipeline:
             "bm25_es": base.get("bm25_es", text_weight),
             "clip_visual": base.get("clip_visual", base.get("w_clip", 1.0)),
             "rewrite_variants": base.get("rewrite_variants", text_weight),
+            "graph_retrieval": base.get("graph_retrieval", base.get("graph", text_weight)),
         }
         if business_type == "regulation":
             weights["bm25_es"] = 1.5
