@@ -87,7 +87,7 @@ def test_parallel_recall_removes_unauthorized_qdrant_hits():
     manager._rewrite_variants_retriever = None
     manager.max_workers = 1
 
-    results, _agreement = manager.execute(
+    outcome = manager.execute(
         query="法规",
         query_embedding=[0.1, 0.2],
         user_role_mask=1,
@@ -101,6 +101,7 @@ def test_parallel_recall_removes_unauthorized_qdrant_hits():
         },
     )
 
+    results = outcome.results
     assert len(results) == 50
     assert all(result.doc_id != "quality-secret" for result in results)
 
@@ -417,7 +418,7 @@ def test_query_aware_weights_survive_the_whole_online_path(monkeypatch):
     monkeypatch.setattr(ParallelRecallManager, "_recall_es_fallback", lambda *a, **kw: [])
 
     weights = OnlineRAGPipeline._build_rrf_weights(business_type="regulation", is_visual_relevant=True)
-    fused, _agreement = manager.execute(
+    fused = manager.execute(
         query="防腐剂限量",
         query_embedding=np.array([0.1]),
         user_role_mask=0,
@@ -437,7 +438,7 @@ def test_query_aware_weights_survive_the_whole_online_path(monkeypatch):
     assert captured["weights"]["clip_visual"] == 2.0
 
     # The post-fusion step must leave that ranking alone.
-    assert OnlineRAGPipeline._union_dedup(fused) == fused
+    assert OnlineRAGPipeline._union_dedup(fused.results) == fused.results
 
 
 def test_pipeline_no_longer_reimplements_rrf():
@@ -497,6 +498,15 @@ def _offline_manager(monkeypatch):
 
     def _one(path):
         def _recall(*args, **kwargs):
+            if path == "graph_retrieval":
+                # The graph path carries a typed payload next to its flat
+                # projection; the contract is that both travel together.
+                from retrieval.parallel_recall import GraphPathOutcome
+
+                return GraphPathOutcome(
+                    results=[RecallResult(doc_id=path, content="c", score=1.0, source=path)],
+                    graph_result=None,
+                )
             return [RecallResult(doc_id=path, content="c", score=1.0, source=path)]
 
         return _recall
@@ -714,7 +724,7 @@ def test_qdrant_failure_does_not_trigger_the_es_fallback(monkeypatch, caplog):
     )
 
     with caplog.at_level(logging.WARNING, logger="retrieval.parallel_recall"):
-        results, _agreement = manager.execute(
+        outcome = manager.execute(
             query="防腐剂限量",
             query_embedding=np.array([0.1]),
             user_role_mask=0x04,
@@ -727,7 +737,7 @@ def test_qdrant_failure_does_not_trigger_the_es_fallback(monkeypatch, caplog):
             },
         )
 
-    assert len({r.doc_id for r in results}) >= FALLBACK_MIN_DOC_IDS, (
+    assert len({r.doc_id for r in outcome.results}) >= FALLBACK_MIN_DOC_IDS, (
         "the surviving path must clear the fallback threshold for this test to mean anything"
     )
     assert fallback_calls == [], "a failing Qdrant path must not independently start the ES fallback"

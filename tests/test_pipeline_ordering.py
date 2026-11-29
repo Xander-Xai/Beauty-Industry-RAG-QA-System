@@ -79,7 +79,13 @@ def _setup_pipeline_mocks(pipeline: MagicMock, rewrite: QueryRewriteResult | Non
     pipeline._embedding_service.encode_text.return_value = [0.1] * 768
 
     pipeline._parallel_recall = MagicMock()
-    pipeline._parallel_recall.execute.return_value = ([], 0.0)
+    from retrieval.parallel_recall import ParallelRecallOutcome
+
+    pipeline._parallel_recall.execute.return_value = ParallelRecallOutcome(
+        results=[],
+        agreement_score=0.0,
+        graph_result=None,
+    )
 
     pipeline._bi_encoder = MagicMock()
     pipeline._bi_encoder.rerank.return_value = []

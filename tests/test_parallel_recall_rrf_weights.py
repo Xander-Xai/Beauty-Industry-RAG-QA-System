@@ -85,13 +85,13 @@ def test_execute_with_rrf_weights_does_not_raise_type_error():
     manager = _manager()
     manager._recall_dense = lambda *args, **kwargs: []
 
-    results, agreement = _run(
+    outcome = _run(
         manager,
         rrf_weights={"dense_bge": 1.0, "bm25_es": 1.5, "clip_visual": 2.0, "rewrite_variants": 1.0},
     )
 
-    assert results == []
-    assert isinstance(agreement, float)
+    assert outcome.results == []
+    assert isinstance(outcome.agreement_score, float)
 
 
 def test_pipeline_caller_keywords_are_all_accepted_by_execute():
@@ -221,7 +221,7 @@ def test_positional_callers_are_unaffected():
     manager = _manager()
     manager._recall_dense = lambda *args, **kwargs: []
 
-    results, agreement = manager.execute(
+    outcome = manager.execute(
         "query",
         np.array([0.1]),
         0,
@@ -231,8 +231,8 @@ def test_positional_callers_are_unaffected():
         _top_k(),
     )
 
-    assert results == []
-    assert isinstance(agreement, float)
+    assert outcome.results == []
+    assert isinstance(outcome.agreement_score, float)
 
 
 # ---------------------------------------------------------------------------

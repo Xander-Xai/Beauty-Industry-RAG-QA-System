@@ -351,6 +351,7 @@ class OnlineRAGPipeline:
                 # ⑧ 并行多路召回（PRD §7.1）
                 # PRD §4.3: 简单 query（60-70%）仅走 BGE+BM25 两路；复杂 query 走完整四路
                 t_recall = time.time()
+                recall_outcome = None
                 with tracer.trace("parallel_recall") if tracer else contextlib.nullcontext():
                     recall_top_k = dict(config["retrieval"]["parallel_paths"])
                     if not is_complex:
@@ -386,7 +387,7 @@ class OnlineRAGPipeline:
                         else:
                             ctx.fallback_reason = reason
 
-                    ctx.recall_results, ctx.retrieval_agreement_score = self.parallel_recall.execute(
+                    recall_outcome = self.parallel_recall.execute(
                         query=ctx.rewrite_result.rewritten_query,
                         query_embedding=query_embedding,
                         user_role_mask=ctx.user_role_mask,
@@ -397,6 +398,8 @@ class OnlineRAGPipeline:
                         rrf_weights=rrf_weights,
                         on_degradation=_mark_recall_degraded,
                     )
+                    ctx.recall_results = recall_outcome.results
+                    ctx.retrieval_agreement_score = recall_outcome.agreement_score
                 ctx.recall_results = filter_release_candidates(
                     ctx.recall_results, config.get("knowledge_version_epoch", "default")
                 )
@@ -404,7 +407,12 @@ class OnlineRAGPipeline:
 
                 # 图谱检索的类型化结果：它与扁平召回列表分开保存，CrossEncoder
                 # 的排序不会覆盖或丢弃图谱事实与规则判定。
-                graph_result = getattr(self.parallel_recall, "_last_graph_result", None)
+                #
+                # 该结果来自本次 execute() 的返回值，不来自召回管理器的共享实例
+                # 属性：管理器是进程级单例、同时服务多个请求，共享实例属性会让
+                # 上一个请求的图谱事实被下一个请求读到（权限泄露），并发时还会
+                # 互相串扰。未启用图谱路的请求这里恒为 None，不存在残留结果。
+                graph_result = recall_outcome.graph_result if recall_outcome is not None else None
                 if graph_result is not None:
                     ctx.graph_result = graph_result
 

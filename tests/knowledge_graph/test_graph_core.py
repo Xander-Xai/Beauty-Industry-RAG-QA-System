@@ -414,13 +414,18 @@ class _FakeSession:
     def __exit__(self, *_exc):
         return False
 
-    def run(self, statement, parameters=None):
+    def run(self, statement, parameters=None, **kwargs):
         self._recorder["statements"].append((statement, dict(parameters or {})))
+        self._recorder.setdefault("timeouts", []).append(kwargs.get("timeout"))
         return self
 
     def consume(self):
         self._recorder["consumed"] = self._recorder.get("consumed", 0) + 1
         return None
+
+    def __iter__(self):
+        # A read statement yields rows; the fake store has none.
+        return iter(())
 
 
 class _FakeDriver:
@@ -499,7 +504,7 @@ def test_traversal_depth_outside_the_ceiling_is_refused():
 
 def test_graph_store_error_is_raised_on_a_failed_read():
     class _FailingSession(_FakeSession):
-        def run(self, statement, parameters=None):
+        def run(self, statement, parameters=None, **kwargs):
             raise RuntimeError("boom")
 
     class _FailingDriver:
@@ -509,3 +514,36 @@ def test_graph_store_error_is_raised_on_a_failed_read():
     store = Neo4jGraphStore("bolt://fake", user="u", password="p", mode="read", driver=_FailingDriver())
     with pytest.raises(GraphStoreError):
         store.count_nodes()
+
+
+def test_traversal_runs_inside_the_budget_timeout():
+    """The documented budget must reach the database, not just the dataclass.
+
+    Without a server-side statement timeout a badly resolved variable-length
+    traversal holds the request thread for as long as the database keeps
+    answering, and ``GraphBudget.timeout_ms`` is a fiction.
+    """
+    store, recorder = _fake_store(mode="read")
+    store.traverse(
+        entity_ids=["a"],
+        relation_types=["BELONGS_TO"],
+        user_role_mask=0,
+        user_dept_mask=0,
+        epoch="e",
+        budget=GraphBudget(max_depth=2, max_results=10, timeout_ms=750),
+    )
+    assert recorder["timeouts"][-1] == pytest.approx(0.75)
+
+
+def test_traversal_without_a_timeout_does_not_invent_one():
+    """A zero/absent budget must not become an accidental zero-length timeout."""
+    store, recorder = _fake_store(mode="read")
+    store.traverse(
+        entity_ids=["a"],
+        relation_types=["BELONGS_TO"],
+        user_role_mask=0,
+        user_dept_mask=0,
+        epoch="e",
+        budget=GraphBudget(max_depth=2, max_results=10, timeout_ms=0),
+    )
+    assert recorder["timeouts"][-1] is None

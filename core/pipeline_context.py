@@ -85,7 +85,12 @@ class RequestContext:
     #: the CrossEncoder, and a rule verdict or a graph path must not be
     #: dropped or reordered by that ranking. The typed payload travels beside
     #: it and is validated against the same evidence by the gates.
-    graph_result: Any = None
+    #:
+    #: It is populated from the *return value* of
+    #: ``ParallelRecallManager.execute()`` for this request only. It is never
+    #: read from a shared manager attribute, so a request can never observe
+    #: another request's graph facts.
+    graph_result: Any | None = None
     #: Which graph query type was routed for this request, if any.
     graph_query_type: str | None = None
 

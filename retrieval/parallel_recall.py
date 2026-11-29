@@ -36,6 +36,8 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -70,6 +72,40 @@ def _record_metrics(record, **kwargs) -> None:
 #: The only trigger for that supplementary recall; a failing Qdrant path is
 #: reported but does not start it.
 FALLBACK_MIN_DOC_IDS = 50
+
+
+@dataclass(frozen=True)
+class GraphPathOutcome:
+    """What the graph retrieval path produced for **one** request.
+
+    The typed payload and the flat recall projection travel together, but they
+    are not the same thing: the flat list is ranked by the CrossEncoder, while
+    the typed payload (facts, paths, rule verdicts) must survive ranking
+    untouched. Keeping them in one value means the caller cannot accidentally
+    mix one request's typed payload with another request's flat list.
+    """
+
+    #: Flat projection of the graph facts onto the recall contract.
+    results: list = field(default_factory=list)
+    #: The typed graph payload, or ``None`` when the path did not run.
+    graph_result: Any | None = None
+
+
+class ParallelRecallOutcome(NamedTuple):
+    """The typed result of one :meth:`ParallelRecallManager.execute` call.
+
+    Every field belongs to a single invocation. Nothing here is stored on the
+    manager, because the manager is a process-wide singleton that serves
+    concurrent requests: an instance attribute holding a business result would
+    be readable by the next request, and by a concurrent one.
+    """
+
+    #: Fused recall results for this request.
+    results: list
+    #: Retrieval agreement score for this request.
+    agreement_score: float
+    #: Typed graph payload for this request, or ``None``.
+    graph_result: Any | None = None
 
 
 class ParallelRecallManager:
@@ -266,7 +302,7 @@ class ParallelRecallManager:
         top_k_per_path: dict = None,
         rrf_weights: dict[str, float] | None = None,
         on_degradation: Callable[[tuple[str, ...]], None] | None = None,
-    ) -> tuple[list, float]:
+    ) -> ParallelRecallOutcome:
         """
         并行执行多路召回
 
@@ -285,7 +321,9 @@ class ParallelRecallManager:
                 Empty results are not failures and do not invoke the callback.
 
         Returns:
-            (list[RecallResult], retrieval_agreement_score)
+            A :class:`ParallelRecallOutcome` whose three fields all belong to
+            **this** invocation. The graph payload is ``None`` when the graph
+            path did not run, was disabled, failed, or degraded.
         """
         from auth.bitmask_rbac import build_qdrant_filter, build_qdrant_image_filter
         from common.release_contract import current_manifest, filter_release_candidates, industrial_enabled
@@ -316,6 +354,10 @@ class ParallelRecallManager:
         clip_pre_filter_hits: dict[str, int] = {}
         failed_paths: set[str] = set()
         clip_statuses: list[ClipPathStatus] = []
+        # Request-scoped: the typed graph payload produced by *this* call.
+        # It is never stored on the manager, so a later or concurrent request
+        # cannot read it.
+        graph_result: Any | None = None
 
         def _capture_clip_status(status: ClipPathStatus) -> None:
             # Keep the terminal status local to this execute() call. The manager-wide
@@ -397,7 +439,19 @@ class ParallelRecallManager:
             for future in as_completed(futures):
                 path_name = futures[future]
                 try:
-                    results = future.result()
+                    outcome = future.result()
+                    if path_name == "graph_retrieval":
+                        # The graph path returns a typed payload next to its flat
+                        # projection. Only this request's payload is kept.
+                        if not isinstance(outcome, GraphPathOutcome):
+                            raise TypeError(
+                                "the graph retrieval path must return a GraphPathOutcome, "
+                                f"got {type(outcome).__name__}"
+                            )
+                        results = outcome.results
+                        graph_result = outcome.graph_result
+                    else:
+                        results = outcome
                     if path_name == "clip_visual":
                         # 授权过滤前的命中数，用于区分「无命中」与「全部被权限过滤」。
                         clip_pre_filter_hits["clip_visual"] = len(results)
@@ -498,7 +552,12 @@ class ParallelRecallManager:
 
         # Keep the authorization boundary after fallback and fusion as a final
         # guard against a retrieval channel returning an unfiltered candidate.
-        return self._apply_rbac_filter(all_results, user_role_mask, user_dept_mask), agreement_score
+        fused = self._apply_rbac_filter(all_results, user_role_mask, user_dept_mask)
+        return ParallelRecallOutcome(
+            results=fused,
+            agreement_score=agreement_score,
+            graph_result=graph_result,
+        )
 
     def _recall_dense(self, query_embedding, qdrant_filter, top_k) -> list:
         """Dense 语义召回"""
@@ -697,15 +756,20 @@ class ParallelRecallManager:
         user_dept_mask: int,
         epoch: str,
         top_k: int,
-    ) -> list:
+    ) -> GraphPathOutcome:
         """Retrieve typed graph facts and project them onto the recall contract.
 
         The projection is deliberately thin: a graph fact becomes one
         ``RecallResult`` whose ``doc_id`` is the evidence chunk it points at,
         so the existing fusion, RBAC and gate machinery treats it exactly like
         any other recall path. The *typed* payload — the paths, the rule
-        verdicts, the completeness declaration — is published separately on
-        the request context and never competes with the flat list for rank.
+        verdicts, the completeness declaration — is returned beside the flat
+        list and is published on the request context by the pipeline.
+
+        The typed payload is **returned**, never stored on the manager. The
+        manager is a process-wide singleton, so an instance attribute would let
+        one request's graph facts be read by the next request — a permission
+        leak, not a race.
         """
         from core.pipeline_context import RecallResult
         from retrieval.graph_retriever import GraphRequest
@@ -720,9 +784,6 @@ class ParallelRecallManager:
                 max_results=top_k,
             )
         )
-        # The typed payload is attached to the request context by the
-        # pipeline; the manager keeps the last one for diagnostics.
-        self._last_graph_result = result
 
         results: list = []
         seen: set[str] = set()
@@ -749,7 +810,7 @@ class ParallelRecallManager:
                         },
                     )
                 )
-        return results
+        return GraphPathOutcome(results=results, graph_result=result)
 
     @staticmethod
     def _graph_content(fact) -> str:

@@ -549,6 +549,7 @@ class Neo4jGraphStore:
                 "as_of": as_of,
                 "hub_node_types": list(hub_node_types),
             },
+            timeout_ms=budget.timeout_ms,
         )
         for row in rows:
             row["object_properties"] = _unpack_properties(row.pop("object_properties_json", None))
@@ -648,10 +649,28 @@ class Neo4jGraphStore:
         except Exception as exc:
             raise GraphStoreError(f"graph write failed: {type(exc).__name__}") from exc
 
-    def _run_read(self, statement: str, parameters: Mapping[str, Any]) -> list[dict[str, Any]]:
+    def _run_read(
+        self,
+        statement: str,
+        parameters: Mapping[str, Any],
+        timeout_ms: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run one read statement and materialise its rows.
+
+        ``timeout_ms`` is the *server-side* statement timeout. It is not a
+        convenience: without it a variable-length traversal that the planner
+        resolves badly would hold the request thread for as long as the
+        database keeps answering, and the documented budget would be a fiction.
+        A timeout surfaces as a ``GraphStoreError``, which the retriever turns
+        into an explicit degradation rather than an empty-but-successful
+        answer.
+        """
         try:
             with self._session() as session:
-                result = session.run(statement, dict(parameters))
+                if timeout_ms is not None and timeout_ms > 0:
+                    result = session.run(statement, dict(parameters), timeout=timeout_ms / 1000.0)
+                else:
+                    result = session.run(statement, dict(parameters))
                 return [dict(record) for record in result]
         except Exception as exc:
             raise GraphStoreError(f"graph read failed: {type(exc).__name__}") from exc

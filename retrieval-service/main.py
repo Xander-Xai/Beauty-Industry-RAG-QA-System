@@ -263,7 +263,7 @@ async def api_recall(req: RecallRequest, _auth: None = Depends(verify_service_to
 
         manager = _get_recall_manager()
 
-        results: list[RecallResult] = manager.execute(
+        recall_outcome = manager.execute(
             query=req.query,
             query_embedding=query_embedding,
             user_role_mask=req.user_role_mask,
@@ -271,6 +271,7 @@ async def api_recall(req: RecallRequest, _auth: None = Depends(verify_service_to
             use_clip=req.use_clip,
             top_k_per_path=req.top_k_per_path or None,
         )
+        results: list[RecallResult] = recall_outcome.results
 
         elapsed_ms = (time.time() - t0) * 1000
         m.observe_histogram("recall.latency_ms", elapsed_ms)
