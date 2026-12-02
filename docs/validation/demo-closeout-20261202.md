@@ -17,17 +17,17 @@ and technically mergeable, but its own blocked item and issue #190 are decisive:
 - [Issue #190](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/issues/190)
   is **OPEN with zero comments** — there is no named human sign-off. All 31
   graph/rule cases are `PENDING_HUMAN_REVIEW`, with empty `reviewer` and
-  `reviewed_at`. `tests/evaluation/graph_eval/README.md:5-8` states that before
-  named sign-off the results may only be described as "工程机制验证" and
-  **not** as "已审核的业务质量证据". `DATA_PROVENANCE.md` likewise says
-  mechanically derived labels are not ground truth.
+  `reviewed_at`. The graph-eval data dictionary on PR #189 head (lines 5–8)
+  states that before named sign-off the results may only be described as
+  "工程机制验证" and **not** as "已审核的业务质量证据". `DATA_PROVENANCE.md`
+  likewise says mechanically derived labels are not ground truth.
 - The 27 signed gold cases (2026-10-19) cover A/B/C document retrieval only;
   they do not sign off the 31 graph/rule cases (D/E/F arms).
 
 **Release condition**: a named reviewer completes the 31-case work package
-(`tests/evaluation/graph_eval/review_workpackage.jsonl` +
-`REVIEW_TEMPLATE.csv`), re-runs the graph/rule evaluation, and updates the
-evidence grade. Only then can #189 be merged as reviewed evidence — or, if the
+(the review workpackage and signing template under the graph_eval directory on
+PR #189 head), re-runs the graph/rule evaluation, and updates the evidence
+grade. Only then can #189 be merged as reviewed evidence — or, if the
 ADR-002 stop condition is kept, merged solely as the explicitly default-off
 engineering mechanism with that limited wording. Until then keep both #189 and
 #190 open.
@@ -57,10 +57,11 @@ fixtures with "0/301 可归因" and must not be relabelled as gold.
 
 ## Local evidence and boundaries
 
-- Evidence: `tests/evaluation/graph_eval/{README.md,graph_eval_v1.jsonl,review_workpackage.jsonl,REVIEW_TEMPLATE.csv}`,
-  `docs/validation/graph-and-rule-evaluation-20261129.md`,
-  `docs/validation/evidence/graph-and-rule-evidence.json`,
-  `docs/decisions/ADR-002-knowledge-graph.md`, `DATA_PROVENANCE.md:57-83`.
+- Evidence on PR #189 head (not on `main`, so no local path is cited here): the
+  graph_eval data dictionary, case set, review workpackage and signing template,
+  plus the graph/rule validation report, its evidence artifact and ADR-002.
+  Evidence available on `main`: `DATA_PROVENANCE.md` and
+  `docs/validation/rag-eval-readiness.md`.
 - The primary checkout (`feat/knowledge-graph-and-rule-engine-20261129`, 5
   commits ahead, three stashes) was not modified; this note lives in a separate
   clean worktree from `origin/main`.
