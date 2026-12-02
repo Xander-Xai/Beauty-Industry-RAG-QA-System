@@ -472,7 +472,16 @@ _RECALL_METHOD_BY_PATH = {
     "bm25_es": "_recall_bm25",
     "clip_visual": "_recall_clip",
     "rewrite_variants": "_recall_rewrite_variants",
+    "graph_retrieval": "_recall_graph",
 }
+
+#: Paths that are only registered when the request actually enables them.
+#:
+#: The graph path is opt-in per request: an ordinary document question must
+#: not pay for it, and an empty path must not enter ``path_results`` either,
+#: because the agreement score is computed over that mapping and an empty
+#: path would change the score of every non-graph query.
+_CONDITIONAL_PATHS = frozenset({"graph_retrieval"})
 
 
 def _offline_manager(monkeypatch):
@@ -525,7 +534,12 @@ def _execute_capturing_path_results(monkeypatch, manager, top_k_per_path):
 
 
 def test_config_topology_keys_are_the_recall_path_names(monkeypatch):
-    """config.json's parallel_paths keys must be exactly the registered path names."""
+    """config.json's parallel_paths keys must be exactly the registered path names.
+
+    A path that the configuration disables is not registered: the graph path
+    is opt-in per request, and registering an empty path would change the
+    retrieval agreement score of every non-graph query.
+    """
     from common.config import get_config_dict
     from core.pipeline import OnlineRAGPipeline
 
@@ -533,7 +547,9 @@ def test_config_topology_keys_are_the_recall_path_names(monkeypatch):
     manager = _offline_manager(monkeypatch)
     captured = _execute_capturing_path_results(monkeypatch, manager, dict(topology))
 
-    assert captured["paths"] == sorted(topology), (
+    disabled = {path for path, cfg in topology.items() if not cfg.get("enabled", True)}
+    expected = sorted(set(topology) - disabled)
+    assert captured["paths"] == expected, (
         "the names registered into path_results drifted from the config topology keys: "
         f"registered={captured['paths']}, config={sorted(topology)}"
     )
@@ -541,6 +557,40 @@ def test_config_topology_keys_are_the_recall_path_names(monkeypatch):
     # The same names must be the keys of the query-aware weight mapping, or the
     # boosts computed per query would be dropped at the fusion boundary.
     assert set(OnlineRAGPipeline._build_rrf_weights("general", False)) == set(topology)
+
+
+def test_graph_path_registers_under_its_topology_name_when_enabled(monkeypatch):
+    """The graph path must join ``path_results`` under the exact topology key.
+
+    The three names have to stay identical: the config key, the key
+    registered into ``path_results``, and the key ``_build_rrf_weights``
+    emits. A spelling mismatch is silent — ``rrf_fusion`` falls back to equal
+    weights for an unknown path.
+    """
+    from common.config import get_config_dict
+
+    topology = get_config_dict()["retrieval"]["parallel_paths"]
+    enabled = dict(topology)
+    enabled["graph_retrieval"] = {**topology["graph_retrieval"], "enabled": True}
+
+    manager = _offline_manager(monkeypatch)
+    captured = _execute_capturing_path_results(monkeypatch, manager, enabled)
+
+    assert "graph_retrieval" in captured["paths"]
+    assert captured["paths"] == sorted(enabled)
+
+
+def test_graph_path_is_disabled_by_default(monkeypatch):
+    """The graph capability ships switched off.
+
+    A deployment that has not reviewed the graph release contract must keep
+    the existing retrieval path byte-for-byte.
+    """
+    from common.config import get_config_dict
+
+    config = get_config_dict()
+    assert config["graph"]["enabled"] is False
+    assert config["retrieval"]["parallel_paths"]["graph_retrieval"]["enabled"] is False
 
 
 def test_rewrite_recall_path_is_named_identically_everywhere():
