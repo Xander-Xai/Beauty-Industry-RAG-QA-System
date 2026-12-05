@@ -73,6 +73,7 @@ CANONICAL_DOCS = [
     # Architecture decision records are current governing documentation and
     # must pass the same evidence/status checks as the design they record.
     *sorted((ROOT / "docs" / "decisions").glob("*.md")),
+    *sorted((ROOT / "docs" / "lessons").glob("*.md")),
     ROOT / "artifacts/benchmarks/README.md",
 ]
 
