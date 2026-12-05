@@ -23,9 +23,18 @@ tinybert/
 .cache/
 *.cache
 milvus/
-data/
+# `data/*` rather than `data/`: git cannot re-include a path whose parent
+# directory is excluded, so the exceptions below need the parent to be
+# traversable.
+data/*
 !data/__init__.py
 !data/mock_generator.py
+# The graph evaluation set and its human review workpackage are committed
+# repository assets: they carry the review state and the evidence references
+# that the evaluation report depends on.
+!data/eval/
+data/eval/*
+!data/eval/graph_eval/
 # Offline pipeline source modules are tracked; only generated artifacts are ignored.
 offline/*.pt
 offline/*.bin
@@ -34,6 +43,13 @@ offline/*.onnx
 offline/data/
 offline/output/
 offline/.offline_state.sqlite3
+# Model weights are never committed. The Python modules under models/ are
+# tracked; only the downloaded weight directories are ignored.
+models/*/
+models/**/*.bin
+models/**/*.safetensors
+models/**/*.onnx
+models/**/*.pt
 # Agent-tool working directories. Everything under them is tool output — brainstorm
 # decks, session state, transcripts — not repository content. See the equivalent
 # `.claude/` entry below.

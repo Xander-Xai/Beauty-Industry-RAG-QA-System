@@ -13,6 +13,7 @@ sentence-transformers>=2.7.0
 
 # === Vector Database ===
 qdrant-client>=1.18.0
+neo4j>=5.28.8,<6
 faiss-cpu>=1.8.0
 
 # === Search Engine ===

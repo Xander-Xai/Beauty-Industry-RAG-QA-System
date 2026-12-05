@@ -1,0 +1,503 @@
+# 化妆品领域语义模型 V1
+#
+# 这是一份**领域语义 Schema**，不是 RDF/OWL 本体，也不提供任何形式化语义推理。
+# 它只声明：有哪些实体类型、实体与关系上有哪些受约束的属性、关系的起点与终点
+# 允许是哪些实体类型。校验由 ontology/validator.py 中的确定性规则执行。
+#
+# 不得把本文件描述为 OWL 本体、SHACL shapes 或推理器可判定对象。
+
+schema: cosmetics-ontology-schema/1
+version: cosmetics-ontology-v1
+description: >-
+  化妆品行业轻量领域语义模型 V1。覆盖产品、配方、成分、供应商、法规、法规条款、
+  限制规则、市场、产品类别、检测报告、原始文档与文档证据块。
+
+# 每条图谱事实都必须携带的来源与治理信封。
+# 该信封在 ontology/loader.py 中被合并进每一个实体类型与关系类型，
+# 以保证「所有正式事实都有可核验来源」是 schema 级别的保证而不是约定。
+common_entity_properties:
+  source_id:
+    type: string
+    required: true
+    description: 产生该实体的来源记录标识（对应 corpus source logical_id）。
+    max_length: 256
+  doc_id:
+    type: string
+    required: true
+    description: 原始文档标识（corpus manifest 中的 doc_id）。
+    max_length: 128
+  chunk_id:
+    type: string
+    required: false
+    description: 文档证据块标识；实体直接由证据块支撑时必填。
+    max_length: 128
+  content_hash:
+    type: string
+    required: true
+    description: 支撑该事实的原始文本 SHA-256（十六进制小写）。
+    pattern: "^[0-9a-f]{64}$"
+  ontology_version:
+    type: string
+    required: true
+    description: 写入该事实时的本体版本。
+    max_length: 128
+  graph_version:
+    type: string
+    required: true
+    description: 写入该事实时的图谱快照版本。
+    max_length: 128
+  doc_version_epoch:
+    type: string
+    required: true
+    description: 知识版本 epoch，与 Qdrant / Elasticsearch 索引保持一致。
+    max_length: 128
+  role_mask:
+    type: integer
+    required: true
+    description: uint32 角色位掩码，语义与 common/auth.py 一致。
+    minimum: 0
+    maximum: 4294967295
+  dept_mask:
+    type: integer
+    required: true
+    description: uint32 部门位掩码，语义与 common/auth.py 一致。
+    minimum: 0
+    maximum: 4294967295
+  review_status:
+    type: enum
+    required: true
+    description: 审核状态。只有 REVIEWED 的事实可以进入正式检索。
+    enum_values: [DRAFT_UNVERIFIED, REVIEWED, REJECTED]
+  provenance:
+    type: string
+    required: true
+    description: 可核验来源引用（官方 URL 或已审批来源引用）。
+    max_length: 1024
+  extraction_method:
+    type: enum
+    required: true
+    description: 抽取方式；LLM 结果未经校验不得直接写入正式图谱。
+    enum_values:
+      - DETERMINISTIC_PARSE
+      - DETERMINISTIC_RULE
+      - LLM_STRUCTURED_OUTPUT
+      - HUMAN_ENTERED
+  confidence:
+    type: decimal
+    required: true
+    description: 抽取置信度，区间 [0,1]。低于阈值的事实必须走人工审核。
+    minimum: 0
+    maximum: 1
+
+common_relation_properties:
+  relation_id:
+    type: string
+    required: true
+    description: 关系断言的稳定标识。
+    max_length: 128
+  effective_from:
+    type: date
+    required: false
+    description: 事实生效日期（含）。缺失表示尚未取得生效日期证据。
+  effective_to:
+    type: date
+    required: false
+    description: 事实失效日期（含）。缺失表示尚未取得失效日期证据。
+  source_id:
+    type: string
+    required: true
+    description: 产生该关系的来源记录标识。
+    max_length: 256
+  doc_id:
+    type: string
+    required: true
+    description: 原始文档标识。
+    max_length: 128
+  chunk_id:
+    type: string
+    required: false
+    description: 文档证据块标识。
+    max_length: 128
+  content_hash:
+    type: string
+    required: true
+    description: 支撑该关系的原始文本 SHA-256。
+    pattern: "^[0-9a-f]{64}$"
+  ontology_version:
+    type: string
+    required: true
+    description: 写入该关系时的本体版本。
+    max_length: 128
+  graph_version:
+    type: string
+    required: true
+    description: 写入该关系时的图谱快照版本。
+    max_length: 128
+  doc_version_epoch:
+    type: string
+    required: true
+    description: 知识版本 epoch。
+    max_length: 128
+  role_mask:
+    type: integer
+    required: true
+    description: uint32 角色位掩码。
+    minimum: 0
+    maximum: 4294967295
+  dept_mask:
+    type: integer
+    required: true
+    description: uint32 部门位掩码。
+    minimum: 0
+    maximum: 4294967295
+  review_status:
+    type: enum
+    required: true
+    description: 审核状态。
+    enum_values: [DRAFT_UNVERIFIED, REVIEWED, REJECTED]
+  provenance:
+    type: string
+    required: true
+    description: 可核验来源引用。
+    max_length: 1024
+  extraction_method:
+    type: enum
+    required: true
+    description: 抽取方式。
+    enum_values:
+      - DETERMINISTIC_PARSE
+      - DETERMINISTIC_RULE
+      - LLM_STRUCTURED_OUTPUT
+      - HUMAN_ENTERED
+  confidence:
+    type: decimal
+    required: true
+    description: 抽取置信度，区间 [0,1]。
+    minimum: 0
+    maximum: 1
+
+entity_types:
+  Product:
+    description: 化妆品产品。
+    key: product_id
+    properties:
+      product_id:
+        type: string
+        required: true
+        max_length: 128
+      product_name:
+        type: string
+        required: true
+        max_length: 256
+      brand:
+        type: string
+        max_length: 128
+      category_id:
+        type: string
+        max_length: 128
+      market_code:
+        type: string
+        max_length: 16
+      launch_date:
+        type: date
+
+  Formula:
+    description: 配方（成分组成）。
+    key: formula_id
+    properties:
+      formula_id:
+        type: string
+        required: true
+        max_length: 128
+      formula_name:
+        type: string
+        required: true
+        max_length: 256
+      formula_version:
+        type: string
+        max_length: 64
+
+  Ingredient:
+    description: 化妆品原料/成分。
+    key: ingredient_id
+    properties:
+      ingredient_id:
+        type: string
+        required: true
+        max_length: 128
+      zh_name:
+        type: string
+        required: true
+        max_length: 256
+      inci_name:
+        type: string
+        max_length: 256
+      cas_number:
+        type: string
+        max_length: 32
+      catalogue_no:
+        type: string
+        max_length: 32
+      max_rinse_off_percent:
+        type: percent
+        unit: "%"
+        description: 淋洗类产品最高历史使用量（%）。字段缺失或"未提供"时不得推断为无限额。
+      max_leave_on_percent:
+        type: percent
+        unit: "%"
+        description: 驻留类产品最高历史使用量（%）。字段缺失或"未提供"时不得推断为无限额。
+
+  Supplier:
+    description: 原料或产品供应商。
+    key: supplier_id
+    properties:
+      supplier_id:
+        type: string
+        required: true
+        max_length: 128
+      supplier_name:
+        type: string
+        required: true
+        max_length: 256
+
+  Regulation:
+    description: 法规文件（条例、公告、目录）。
+    key: regulation_id
+    properties:
+      regulation_id:
+        type: string
+        required: true
+        max_length: 128
+      source_url:
+        type: string
+        max_length: 1024
+      regulation_name:
+        type: string
+        required: true
+        max_length: 256
+      document_number:
+        type: string
+        max_length: 128
+      issuer:
+        type: string
+        max_length: 128
+      published_date:
+        type: date
+      effective_date:
+        type: date
+
+  RegulationClause:
+    description: 法规条款（条、款、项）。
+    key: clause_id
+    properties:
+      clause_id:
+        type: string
+        required: true
+        max_length: 128
+      clause_number:
+        type: string
+        required: true
+        max_length: 64
+      locator:
+        type: string
+        max_length: 128
+      text:
+        type: string
+        required: true
+        max_length: 8192
+
+  RestrictionRule:
+    description: 法规限制规则（禁用、限用、限量、程序义务等）。
+    key: rule_id
+    properties:
+      rule_id:
+        type: string
+        required: true
+        max_length: 160
+      rule_title:
+        type: string
+        required: true
+        max_length: 256
+      rule_kind:
+        type: enum
+        required: true
+        enum_values:
+          - BANNED
+          - RESTRICTED
+          - MAX_CONCENTRATION
+          - PROHIBITED_USE
+          - PROCEDURAL
+      authority_level:
+        type: enum
+        required: true
+        description: >-
+          规则效力等级。HISTORICAL_REFERENCE 表示该数值是历史参考量，不是现行法定限量；
+          以该等级评估时不得给出"合规"结论。
+        enum_values: [BINDING_LIMIT, HISTORICAL_REFERENCE, PROCEDURAL]
+      max_concentration_percent:
+        type: percent
+        unit: "%"
+      applies_to_category:
+        type: string
+        max_length: 128
+      market_code:
+        type: string
+        max_length: 16
+      effective_from:
+        type: date
+      effective_to:
+        type: date
+      clause_id:
+        type: string
+        max_length: 128
+      review_ref:
+        type: string
+        max_length: 256
+
+  Market:
+    description: 适用市场。
+    key: market_id
+    properties:
+      market_id:
+        type: string
+        required: true
+        max_length: 64
+      market_code:
+        type: string
+        required: true
+        max_length: 16
+      market_name:
+        type: string
+        required: true
+        max_length: 128
+      region:
+        type: string
+        max_length: 64
+
+  ProductCategory:
+    description: 产品类型（淋洗类 / 驻留类等）。
+    key: category_id
+    properties:
+      category_id:
+        type: string
+        required: true
+        max_length: 128
+      category_name:
+        type: string
+        required: true
+        max_length: 128
+      category_kind:
+        type: enum
+        required: true
+        enum_values: [RINSE_OFF, LEAVE_ON, MAKEUP, ORAL_CARE, HAIR_CARE, OTHER]
+
+  TestReport:
+    description: 检测报告。
+    key: report_id
+    properties:
+      report_id:
+        type: string
+        required: true
+        max_length: 128
+      report_title:
+        type: string
+        required: true
+        max_length: 256
+      report_date:
+        type: date
+
+  Document:
+    description: 原始文档。
+    key: doc_id
+    properties:
+      document_title:
+        type: string
+        required: true
+        max_length: 512
+      source_url:
+        type: string
+        max_length: 1024
+      data_class:
+        type: enum
+        required: true
+        enum_values: [PUBLIC_OFFICIAL_DOCUMENT, MANAGED_INTERNAL, SYNTHETIC_FIXTURE]
+      corpus_version:
+        type: string
+        max_length: 128
+
+  DocumentChunk:
+    description: 文档证据块。
+    key: chunk_id
+    properties:
+      chunk_index:
+        type: integer
+        minimum: 0
+      corpus_version:
+        type: string
+        max_length: 128
+      text:
+        type: string
+        required: true
+
+relation_types:
+  USES_FORMULA:
+    description: 产品使用配方。
+    domain: [Product]
+    range: [Formula]
+
+  CONTAINS:
+    description: 配方含成分。
+    domain: [Formula]
+    range: [Ingredient]
+
+  SUPPLIES:
+    description: 供应商供应成分。
+    domain: [Supplier]
+    range: [Ingredient]
+
+  REGULATED_BY:
+    description: 实体受某法规约束。
+    domain: [Product, Formula, Ingredient, ProductCategory]
+    range: [Regulation]
+
+  APPLIES_TO:
+    description: 法规条款适用于某实体类型实例（成分、类别或市场）。
+    domain: [RegulationClause, RestrictionRule]
+    range: [Ingredient, ProductCategory, Market]
+
+  BELONGS_TO:
+    description: 成分归属某目录/法规；条款归属某法规。
+    domain: [Ingredient, RegulationClause]
+    range: [Regulation, RegulationClause]
+
+  SUPPORTED_BY:
+    description: 法规条款由某文档证据块支撑。
+    domain: [RegulationClause, RestrictionRule]
+    range: [DocumentChunk]
+
+  HAS_REPORT:
+    description: 产品或配方具备检测报告。
+    domain: [Product, Formula]
+    range: [TestReport]
+
+  HAS_CHUNK:
+    description: 文档包含证据块。
+    domain: [Document]
+    range: [DocumentChunk]
+
+  SUPERSEDES:
+    description: 新法规版本取代旧法规版本。
+    domain: [Regulation]
+    range: [Regulation]
+
+  # 支撑证据链与目录归属所需的补充关系（不属于任务书强制清单，
+  # 但没有它们就无法在图上完成"法规结论 → 原始条款 → 证据"的路径）。
+  PUBLISHED_BY:
+    description: 法规由某机构发布。
+    domain: [Regulation]
+    range: [Document]
+
+  DERIVED_FROM:
+    description: 限制规则派生自某法规条款。
+    domain: [RestrictionRule]
+    range: [RegulationClause]

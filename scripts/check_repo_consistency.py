@@ -70,6 +70,10 @@ CANONICAL_DOCS = [
     # The finalization closeout records make evidence-level claims, so they are
     # held to the same guards as the guides.
     *sorted((ROOT / "docs" / "finalization").glob("*.md")),
+    # Architecture decision records are current governing documentation and
+    # must pass the same evidence/status checks as the design they record.
+    *sorted((ROOT / "docs" / "decisions").glob("*.md")),
+    *sorted((ROOT / "docs" / "lessons").glob("*.md")),
     ROOT / "artifacts/benchmarks/README.md",
 ]
 

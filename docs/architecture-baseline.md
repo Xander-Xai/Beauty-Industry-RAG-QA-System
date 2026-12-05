@@ -17,6 +17,7 @@
 | Rewrite 与缓存 | 先 Rewrite 再缓存读取 | requires_context、owner/session、对话指纹、权限及 epoch 必须绑定；不合格绕过缓存 |
 | BiEncoder + 双 CE | 当前实现保留，架构待裁决 | 目标候选为 Hybrid + 单 CE；同一语料、候选深度、权限、模型资产比较 hybrid、BiEncoder、单 CE、双 CE；以 Recall/MRR/NDCG、关键法规漏召回、延迟/资源共同决定；不得提前宣称精简已交付 |
 | Evidence/Answer Gate | 保留 | NLI 是证据一致性信号，不是法规真实性证明；来源、时效、适用条件、拒答必须验证 |
+| 图谱与规则引擎 | 保留最小实现，**默认关闭** | 领域本体 + Neo4j 属性图 + 确定性规则引擎已实现并有测试覆盖；实测在当前已审批语料上关系型存储达到同等结构化质量且延迟更低，因此图谱默认关闭、规则引擎独立可开。选型与停止条件见 [ADR-002](decisions/ADR-002-knowledge-graph.md) |
 | 4B/14B 路由与双 GPU | 保留配置，不承诺物理拓扑 | 实测前不能证明吞吐收益；共享 rewrite/生成资源须检查排队、超时和隔离；仅在实测容量或隔离需求成立时增加 GPU 服务 |
 | RBAC/epoch | 保留纵深防御 | 检索前过滤、融合后复核、上下文缓存隔离；uint32 是现有组织约束，不宣称任意规模 ABAC |
 | 后端 fallback | 保留显式降级 | 成功空结果与权限过滤不算故障；实际召回/RRF/fallback 执行失败通过请求级降级状态暴露并绕过答案缓存写入；不能把失败当命中或当完整评测 |
@@ -187,6 +188,32 @@ BLIP 不应描述为固定的离线建库步骤。当前主链路是在视觉查
 - ES Fallback 复用正常 BM25 的权限查询，不能绕过权限。
 - 缓存键包含知识版本、权限指纹、排序策略版本和检索配置，公开数据才进入进程内 L1，其他权限组合使用 Redis L2。法规问答、带图片请求、具有运行时 A/B 覆盖的请求及已标记降级的请求绕过回答缓存；显式 CE fallback 不写缓存。文本键没有图像内容指纹或实验分组身份，不允许共享缓存污染多模态回答及 A/B 对照。真实分数校准、模型内容版本和未标记的降级仍需专项验收。
 
+## 图谱能力与规则引擎（默认关闭）
+
+本仓新增了一条**按需启用**的图谱检索路径与一个**独立**的确定性规则引擎。它们不改变
+主链路的形状：Query Rewrite、多路召回、加权 RRF 单一融合入口、BiEncoder、双
+CrossEncoder、Evidence Gate、Answer Gate 全部保留。
+
+| 组件 | 位置 | 状态 |
+|---|---|---|
+| 领域语义模型（YAML + Pydantic） | `ontology/` | `REPO_VERIFIED`；**不是** RDF/OWL 本体，不做形式化推理 |
+| 知识图谱构建（确定性抽取 → Neo4j） | `knowledge_graph/`、`offline/graph_ingestion.py` | `REPO_VERIFIED` + `LOCAL_REAL_VALIDATION` |
+| 图检索路径 | `retrieval/graph_retriever.py` | `REPO_VERIFIED` + `LOCAL_REAL_VALIDATION`；**默认关闭** |
+| 确定性规则引擎 | `rules/` | `REPO_VERIFIED` + `LOCAL_REAL_VALIDATION`；不依赖图数据库 |
+
+三条不可越过的边界：
+
+1. **融合仍只有一个入口。** 图谱事实被投影为 `RecallResult` 后进入同一个
+   `rrf_fusion`；类型化的图谱事实与规则判定走**旁路**载荷
+   （`ctx.graph_result`），CrossEncoder 的分数既不能覆盖也不能丢弃它们。
+2. **普通问题不受影响。** 只有能链接到图谱实体的实体/关系/多跳/法规影响类问题
+   才进入图谱路；`config.json` → `graph.enabled` 默认为 `false`。
+3. **缺失输入不默认通过。** 规则引擎在输入缺失时返回 `UNKNOWN`；在 `CURRENT`
+   模式下，已失效的规则版本返回 `NOT_APPLICABLE`，而不是套用旧数值。
+
+能力说明与运维见[图谱能力说明](graph-capability.md)；选型依据、实测对比与停止条件见
+[ADR-002](decisions/ADR-002-knowledge-graph.md)。
+
 ## 重排、证据门控与生成
 
 RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 CrossEncoder 集成精排到 Top 10。当前在线调用使用请求内批量预测；跨请求异步聚合接口虽然存在，但没有接入这条主调用，因此不要声称“当前主链路已经完成跨请求动态微批”。
@@ -258,7 +285,7 @@ RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 Cr
 - Grafana 面板被真实数据填充 — PENDING：JSON 从未导入过运行中的 Grafana
 - 真实 RAGAS 质量结果 — PENDING：无获批 evaluator 凭据
 - 真实 4B/14B vLLM GPU 拓扑 — PENDING：权重不在仓库，`vllm` 未安装
-- 真实检索 benchmark 结果 — **Real Corpus V1 的 BM25 已产出**（`LOCAL_REAL_VALIDATION`：27 条具名签署金标、全审批语料、真实 ES 8.11.0、逐样本证据可离线复算，见 `docs/validation/real-v1-approved-bm25-run.md`）；Dense / Hybrid 与旧版 301 条数据集仍 `PENDING`
+- 真实检索 benchmark 结果 — **Real Corpus V1 的 BM25 / Dense / Hybrid RRF 均已产出**（`LOCAL_REAL_VALIDATION`：27 条具名签署金标、全审批语料、真实 ES 8.11.0 + 真实 BGE 权重 + 真实 Qdrant，逐样本证据可离线复算，见 `docs/validation/real-v1-approved-bm25-run.md` 与 `docs/validation/graph-and-rule-evaluation-20261129.md`）；旧版 301 条数据集仍 `PENDING`
 - 真实 BGE / CLIP / PaddleOCR smoke — PENDING：`EXTERNAL_MODEL_ASSET_REQUIRED`
 
 ### 追踪钩子的准确说法

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import socket
 import urllib.error
@@ -51,6 +52,9 @@ REASON_SERVICE_DISABLED = "service_disabled_by_config"
 
 class BenchmarkUnavailable(RuntimeError):
     """Raised when a backend is asked to retrieve without being available."""
+
+
+logger = logging.getLogger(__name__)
 
 
 def _http_get(url: str, auth: tuple[str, str] | None = None) -> tuple[bool, Any]:
@@ -190,21 +194,34 @@ def _qdrant_settings() -> tuple[str, int, str]:
     return host, port, text_collection
 
 
+#: Default REST port of a Qdrant server. It is a *default*: a deployment that
+#: moves the service to another port must be able to say so, so every caller
+#: passes the configured port explicitly.
+DEFAULT_QDRANT_REST_PORT = 6333
+
+
 def _grpc_collection_points(host: str, grpc_port: int, collection: str) -> tuple[int | None, str]:
     """Query a collection over gRPC, the transport production retrieval prefers.
 
     Returns ``(points_count, note)``. ``points_count`` is ``None`` when the
-    collection's existence or size could not be established, which must never be
-    read as "available".
+    collection's existence or size could not be established, which must never
+    be read as "available".
     """
     try:
         from qdrant_client import QdrantClient
     except ImportError:
         return None, "qdrant_client is not installed, cannot verify the collection over gRPC"
+    # The REST port is the *configured* one, not a hard-coded default: a
+    # deployment that moves Qdrant to another port must be able to say so.
+    rest_port = DEFAULT_QDRANT_REST_PORT
     try:
-        client = QdrantClient(
-            host=host, port=DEFAULT_QDRANT_REST_PORT, grpc_port=grpc_port, prefer_grpc=True, timeout=10
-        )
+        from common.config import get_config_dict
+
+        rest_port = int((get_config_dict().get("qdrant", {}) or {}).get("port") or rest_port)
+    except Exception:  # noqa: BLE001 - a missing config is not a probe failure
+        logger.debug("qdrant port could not be read from the configuration", exc_info=True)
+    try:
+        client = QdrantClient(host=host, port=rest_port, grpc_port=grpc_port, prefer_grpc=True, timeout=10)
     except Exception as exc:  # noqa: BLE001 - client construction raises backend-specific errors
         return None, f"gRPC client could not be created ({type(exc).__name__})"
     try:
@@ -224,9 +241,6 @@ def _grpc_collection_points(host: str, grpc_port: int, collection: str) -> tuple
         return int(points), f"collection {collection} verified over gRPC"
     except (TypeError, ValueError):
         return None, f"collection {collection} returned a non-numeric points_count"
-
-
-DEFAULT_QDRANT_REST_PORT = 6333
 
 
 def _qdrant_grpc_port() -> int | None:

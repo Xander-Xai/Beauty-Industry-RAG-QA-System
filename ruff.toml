@@ -43,6 +43,16 @@ ignore = [
 "tests/test_rerank_fallback.py" = ["E402"]
 # Test fixtures use /tmp strings as fake paths; they don't create insecure files.
 "tests/**" = ["S101", "S105", "S106", "S108"]
+# The rule-status enum values are verdict labels, not credentials.
+"rules/types.py" = ["S105"]
+# The demo fixture generator fills synthetic corpora with the standard
+# pseudo-random generator. It never produces a credential, a token or a key,
+# so the cryptographic-use warning does not apply to it.
+"data/mock_generator.py" = ["S311"]
+# The relational store builds its SQL from fixed fragments; every
+# caller-supplied value is bound as a named parameter, so no value can reach
+# the statement text.
+"knowledge_graph/sql_store.py" = ["S608"]
 
 [format]
 quote-style = "double"
