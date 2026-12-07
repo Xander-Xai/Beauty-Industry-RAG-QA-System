@@ -20,7 +20,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from common.models import (
     AnswerGateResult,
@@ -78,6 +78,16 @@ class RequestContext:
     recall_results: list[RecallResult] = field(default_factory=list)
     union_recall_set: list[RecallResult] = field(default_factory=list)
     retrieval_agreement_score: float = 0.0
+    #: Typed payload of the graph retrieval path.
+    #:
+    #: The graph path returns *structured* facts and rule verdicts. They are
+    #: deliberately kept out of ``recall_results``: the flat list is ranked by
+    #: the CrossEncoder, and a rule verdict or a graph path must not be
+    #: dropped or reordered by that ranking. The typed payload travels beside
+    #: it and is validated against the same evidence by the gates.
+    graph_result: Any = None
+    #: Which graph query type was routed for this request, if any.
+    graph_query_type: str | None = None
 
     # === Rerank 阶段 ===
     rerank_results: list[RerankResult] = field(default_factory=list)

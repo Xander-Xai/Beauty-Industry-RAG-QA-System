@@ -265,12 +265,19 @@ def test_empty_dict_means_equal_weights_not_config_weights(monkeypatch):
 def test_pipeline_builder_never_returns_empty_weights():
     """Guards the assumption behind the `or` vs `is not None` choice.
 
-    _build_rrf_weights always populates all four path keys, so the production
-    caller never hits the ambiguous case. If that ever changes, the fallback
-    semantics need to be revisited deliberately.
+    _build_rrf_weights always populates every path key declared in the
+    configuration topology, so the production caller never hits the ambiguous
+    case. If that ever changes, the fallback semantics need to be revisited
+    deliberately.
+
+    The expected set is read from ``config.json`` rather than hard-coded, so
+    adding a recall path cannot silently leave it without a weight — and
+    cannot silently leave this test asserting a stale path list.
     """
+    from common.config import get_config_dict
     from core.pipeline import OnlineRAGPipeline
 
+    topology = get_config_dict()["retrieval"]["parallel_paths"]
     pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
     for business_type in ("regulation", "general", "research"):
         for visual in (True, False):
@@ -279,12 +286,10 @@ def test_pipeline_builder_never_returns_empty_weights():
                 is_visual_relevant=visual,
             )
             assert weights, f"empty weights for {business_type}/{visual}"
-            assert set(weights) == {
-                "dense_bge",
-                "bm25_es",
-                "clip_visual",
-                "rewrite_variants",
-            }
+            assert set(weights) == set(topology)
+            assert all(value > 0 for value in weights.values()), (
+                f"a non-positive weight would silently drop a recall path for {business_type}/{visual}"
+            )
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,41 @@
+# 图数据库服务（可选，实验/评审用）
+#
+# 该 compose 文件**不属于**默认部署路径。`docker-compose.yml` 仍然是唯一的
+# canonical 部署形态；这里的 Neo4j 只用于图谱能力的离线构建与本地评审。
+#
+# 启用方式：
+#   docker compose -f docker-compose.graph.yml up -d neo4j
+#
+# 凭据只来自环境变量，不写入任何仓库内文件：
+#   NEO4J_PASSWORD=<密码> docker compose -f docker-compose.graph.yml up -d neo4j
+#
+# 在线服务使用**只读**账号，离线构建使用**写入**账号；两者必须分离。
+
+services:
+  neo4j:
+    image: neo4j:5.26.0-community
+    container_name: beauty-neo4j
+    restart: unless-stopped
+    ports:
+      - "7474:7474"   # HTTP (Browser / HTTP query API)
+      - "7687:7687"   # Bolt
+    environment:
+      - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set}
+      # 单节点评审实例；生产拓扑不由本文件定义。
+      - NEO4J_server_memory_heap_initial__size=512m
+      - NEO4J_server_memory_heap_max__size=1G
+      - NEO4J_server_memory_pagecache_size=512m
+      - NEO4J_server_default__listen__address=0.0.0.0
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474/ || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  neo4j-data:
+  neo4j-logs:

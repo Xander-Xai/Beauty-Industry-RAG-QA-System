@@ -77,6 +77,11 @@
 | `docs/validation/evidence/real-v1-approved-bm25-evidence.json` | 4 次运行 | `RUNTIME_EVIDENCE` | 已发布 BM25 运行的机器可读投影：门禁标志、全部检索指标、延迟、来源审批、索引身份与原始产物的 SHA-256 | 仅为门禁状态与指标；**原始运行产物按既有规则不提交**（`artifacts/benchmarks/README.md`）。`source_approval_verified=true` **只表示语料通过来源审批门禁**，不表示可用于生产或代表现行法规结论 |
 | `docs/validation/evidence/real-v1-approved-bm25-per-sample.jsonl` | 27 | `RUNTIME_EVIDENCE` | 27 条逐样本检索结果（Gold Chunk ID、召回 Chunk ID、首个命中名次、逐臂指标），是 `scripts/validation/verify_benchmark_evidence.py` 重算全部已发布指标的输入 | **只含 chunk ID 与名次，不含任何索引文档正文**——由 `tests/validation/test_benchmark_evidence_package.py` 断言。问题文本是基准自撰；它引用的语料摘录不在此文件内重复发布 |
 | `docs/validation/evidence/chinese-analyzer-tokenisation.json` | 8 组采样 | `RUNTIME_EVIDENCE` | 三种分析器（standard / smartcn / ik_smart）对同一批输入的 Elasticsearch `_analyze` 真实输出 | 输入是基准自撰问题与 5 个通用技术串（INCI 名、法规编号、原料名），**不是索引语料的摘录**，不主张任何法规结论 |
+| `tests/evaluation/graph_eval/graph_eval_v1.jsonl` | 31 | `CANDIDATE` | 由 `scripts/eval/build_graph_eval_set.py` 从已审批语料**机械推导**的图检索与规则判定评测集；每条 `review_status` 均为 `PENDING_HUMAN_REVIEW` | **不是** ground truth：机械推导不等于人工审核，具名签署完成前其结论只能表述为「工程机制验证」。用例不包含任何企业产品、配方或供应商数据 |
+| `tests/evaluation/graph_eval/review_workpackage.jsonl` | 31 | `GOVERNANCE` | 由 `scripts/eval/build_graph_review_workpackage.py` 派生的逐条人工审核工作表（含审核清单与空白的决定/审核人/日期字段） | 记录**待办**审核工作，不含结论；`review_status` 全部为 `PENDING_HUMAN_REVIEW` |
+| `tests/evaluation/graph_eval/REVIEW_TEMPLATE.csv` | 31 | `GOVERNANCE` | 图谱评测集的人工签署表，决定/审核人/日期列全部留空 | 记录**待办**审核工作，不含结论 |
+| `docs/validation/evidence/graph-and-rule-evidence.json` | — | `RUNTIME_EVIDENCE` | 2026-11-29 图谱与规则评测的机器可读投影：数据集身份与哈希、依赖版本、各臂指标、两个结构化存储的一致性比较 | 仅为指标与数据集身份；**原始运行产物按既有规则不提交**（`artifacts/benchmarks/README.md`）。图谱评测集的审核状态为 `PENDING_HUMAN_REVIEW`，该事实已写入证据包 |
+| `docs/validation/evidence/graph-and-rule-per-sample.jsonl` | 逐样本 | `RUNTIME_EVIDENCE` | 图谱与规则评测的逐样本行（样本 id、实体 id、预期与实际命中、判定状态、延迟），是上表各项指标的重算输入 | **只含实体标识与状态，不含任何索引文档正文**；逐条问题文本留在评测集中另行登记 |
 | `docs/validation/parser-capability-matrix-20261126.json` | 5 个格式/处理类别 | `GOVERNANCE` | 日期化解析能力与确定性 fixture 覆盖矩阵，来源为本仓库代码、测试引用及本次本地测试环境 | 不含源文档正文；真实文档保真和 MinerU/Docling 对照明确标为 `PENDING` / `BLOCKED`，不声称解析准确率或法规结论 |
 | `docs/assets/demo-request-evidence-flow.webp` | — | `SYNTHETIC` | 由 `docs/demo/capture_demo.py` 从上述合成语料渲染 | 画面内所有数值均为合成值 |
 

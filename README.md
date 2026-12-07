@@ -27,13 +27,25 @@
 
 - **多模态知识工程：** 解析 PDF、DOCX、XLSX、文本及图片；OCR/CLIP 接口和资产路径可配置，真实模型 smoke 尚未完成。
 - **离线构建与版本：** 文档切分、文本/图像向量化、Qdrant 与 Elasticsearch 写入、快照校验、epoch 封存；激活需人工操作。
-- **混合检索与重排：** 在线动态 2–4 路召回、加权 RRF、BiEncoder 与双 CrossEncoder；真实 Dense/Hybrid/重排质量仍待外部模型和语料验证。
+- **混合检索与重排：** 在线动态 2–4 路召回、加权 RRF、BiEncoder 与双 CrossEncoder；BM25 / Dense / Hybrid RRF 已在 27 份人工签署金标上用真实依赖测得（见下表），重排质量仍待外部模型与语料验证。
+- **领域本体、知识图谱与确定性规则引擎：** YAML + Pydantic 领域语义模型、Neo4j 属性图与五值判定规则引擎；**图谱路径默认关闭**，规则引擎独立于图数据库。详见[图谱能力说明](docs/graph-capability.md)与 [ADR-002](docs/decisions/ADR-002-knowledge-graph.md)。
 - **证据约束问答：** 生成前 Evidence Gate、生成后 Answer Gate、来源字段与拒答路径。它们是实现机制，不是法规事实核验或 prompt-injection 免疫证明。
 - **权限与会话：** RS256 身份、role/dept 掩码 RBAC、权限和知识版本隔离、owner-scoped 会话与缓存约束；真实部署权限策略仍需验收。
 - **模型路由与可观测：** 4B/14B 路由契约、指标/告警配置和可选 OTLP exporter；真实 GPU 拓扑与可观测闭环未验证。
 - **评测与发布治理：** 检索/答案评测工具、来源审批与证据 manifest 契约、工业 profile 的 fail-closed 代码路径；真实工业发布验收未完成。
 
 具体实现位置和证据等级以[架构基线](docs/architecture-baseline.md)及[证据地图](docs/evidence-map.md)为准。
+
+真实检索基线（27 份人工签署金标，真实 ES 8.11.0 + Qdrant + BGE 权重）：
+
+| 路径 | Recall@10 | MRR@10 | NDCG@10 | P50 | P95 |
+|---|---|---|---|---|---|
+| BM25 | 0.7037 | 0.4088 | 0.4698 | 17.9 ms | 29.9 ms |
+| Dense | 0.9630 | 0.6725 | 0.7376 | 81.1 ms | 125.4 ms |
+| Hybrid RRF | 0.8889 | 0.7253 | 0.7586 | 123.8 ms | 160.0 ms |
+
+样本量 27，差异不构成统计显著结论；完整口径、逐样本证据与复现命令见
+[图谱与规则引擎评测报告](docs/validation/graph-and-rule-evaluation-20261129.md)。
 
 ## 架构
 
@@ -139,8 +151,8 @@ Industrial Profile 是 fail-closed 的发布候选配置，不是更轻量的 Qu
 |---|---|
 | 已实现并有确定性测试覆盖 | 模块化单体、检索/重排接口、Evidence/Answer Gate、RBAC、知识版本契约、评测工具和工业 release admission 代码 |
 | 本地真实依赖验证 | 有限的 Redis、Qdrant、Elasticsearch、代理与 Prometheus 单机记录；不代表生产集群或 HA |
-| 真实评测结果 | 当前公开结果限 Real Corpus V1 BM25 的指定数据、配置与环境 |
-| 尚未验证 | Dense/Hybrid 与重排质量、RAGAS、真实模型/GPU、浏览器端到端、Kubernetes、性能/可观测闭环和工业生产验收 |
+| 真实评测结果 | Real Corpus V1：BM25 / Dense / Hybrid RRF（27 份人工签署金标，真实 ES + Qdrant + BGE 权重）；图谱与规则引擎（真实 Neo4j 5.26.0，31 条**待人工签署**的机械推导用例） |
+| 尚未验证 | 重排质量、RAGAS、真实模型/GPU、浏览器端到端、Kubernetes、性能/可观测闭环、工业生产验收；图谱在产品/配方/跨市场真实数据上的收益（当前语料不含这些实体） |
 
 逐能力证据与最新验证记录分别见[证据地图](docs/evidence-map.md)、[验证索引](docs/deferred-runtime-validation.md)及 GitHub [Actions](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/actions)。外部模型、人工法规审阅、授权数据、GPU 和部署环境缺失时，相关任务保持未验证。
 

@@ -86,6 +86,7 @@ class ParallelRecallManager:
         self._bm25_retriever = None
         self._clip_retriever = None
         self._rewrite_variants_retriever = None
+        self._graph_retriever = None
         self.max_workers = 4
         # CLIP 的同步召回共用一个长驻单线程池，而不是每请求新建。
         # 单槽闸门保证同一时刻至多一个 CLIP 任务在执行：CLIP 前向无法安全取消，
@@ -210,6 +211,33 @@ class ParallelRecallManager:
 
             self._clip_retriever = CLIPRetriever()
         return self._clip_retriever
+
+    @property
+    def graph_retriever(self):
+        """The graph retrieval path.
+
+        The retriever is created lazily and only when the graph capability is
+        enabled, so a deployment with the graph switched off never opens a
+        database connection.
+        """
+        if self._graph_retriever is None:
+            from retrieval.graph_retriever import GraphRetriever
+
+            graph_cfg = config.get("graph", {}) or {}
+            if not graph_cfg.get("enabled", False):
+                raise RuntimeError("the graph retrieval path is disabled")
+            budget_cfg = graph_cfg.get("budget", {}) or {}
+            from knowledge_graph.store import GraphBudget, build_store_from_config
+
+            budget = GraphBudget(
+                max_depth=int(budget_cfg.get("max_depth", 3)),
+                max_results=int(budget_cfg.get("max_results", 200)),
+                timeout_ms=int(budget_cfg.get("timeout_ms", 800)),
+                max_candidates=int(budget_cfg.get("max_candidates", 50)),
+            )
+            store = build_store_from_config(config, mode="read")
+            self._graph_retriever = GraphRetriever(store, budget=budget)
+        return self._graph_retriever
 
     def _apply_rbac_filter(self, results: list, user_role_mask: int, user_dept_mask: int) -> list:
         """
@@ -348,6 +376,22 @@ class ParallelRecallManager:
                         rewrite_cfg.get("top_k", 30),
                     )
                 ] = "rewrite_variants"
+
+            # ⑤ 图谱检索路（按需启用）
+            # 只有在本次请求被判定为实体/关系/多跳/法规影响类问题时才提交；
+            # 普通文档问答不经过这一路。失败不触发 ES Fallback，也不阻断其它路。
+            graph_cfg = top_k_per_path.get("graph_retrieval")
+            if graph_cfg is not None and graph_cfg.get("enabled", False):
+                futures[
+                    executor.submit(
+                        self._recall_graph,
+                        query,
+                        user_role_mask,
+                        user_dept_mask,
+                        active_epoch,
+                        graph_cfg.get("top_k", 50),
+                    )
+                ] = "graph_retrieval"
 
             # 收集结果（各路独立存储，用于 RRF 融合）
             for future in as_completed(futures):
@@ -645,6 +689,77 @@ class ParallelRecallManager:
             detail=status.detail,
             elapsed_ms=status.elapsed_ms,
         )
+
+    def _recall_graph(
+        self,
+        query: str,
+        user_role_mask: int,
+        user_dept_mask: int,
+        epoch: str,
+        top_k: int,
+    ) -> list:
+        """Retrieve typed graph facts and project them onto the recall contract.
+
+        The projection is deliberately thin: a graph fact becomes one
+        ``RecallResult`` whose ``doc_id`` is the evidence chunk it points at,
+        so the existing fusion, RBAC and gate machinery treats it exactly like
+        any other recall path. The *typed* payload — the paths, the rule
+        verdicts, the completeness declaration — is published separately on
+        the request context and never competes with the flat list for rank.
+        """
+        from core.pipeline_context import RecallResult
+        from retrieval.graph_retriever import GraphRequest
+
+        retriever = self.graph_retriever
+        result = retriever.retrieve(
+            GraphRequest(
+                query=query,
+                user_role_mask=user_role_mask,
+                user_dept_mask=user_dept_mask,
+                epoch=epoch,
+                max_results=top_k,
+            )
+        )
+        # The typed payload is attached to the request context by the
+        # pipeline; the manager keeps the last one for diagnostics.
+        self._last_graph_result = result
+
+        results: list = []
+        seen: set[str] = set()
+        for fact in result.facts:
+            chunk_ids = fact.evidence_chunk_ids or ()
+            for chunk_id in chunk_ids:
+                if chunk_id in seen:
+                    continue
+                seen.add(chunk_id)
+                results.append(
+                    RecallResult(
+                        doc_id=chunk_id,
+                        content=self._graph_content(fact),
+                        score=float(fact.confidence) if fact.confidence else 0.0,
+                        source="graph_retrieval",
+                        metadata={
+                            "graph_fact_id": fact.fact_id,
+                            "graph_predicate": fact.predicate,
+                            "graph_path": list(fact.path),
+                            "graph_hop_count": fact.hop_count,
+                            "graph_completeness": result.completeness,
+                            "role_mask": 0,
+                            "dept_mask": 0,
+                        },
+                    )
+                )
+        return results
+
+    @staticmethod
+    def _graph_content(fact) -> str:
+        """Render one graph fact as the text a reranker can read."""
+        parts = [f"{fact.subject_label} —{fact.predicate}→ {fact.object_label}"]
+        if fact.path:
+            parts.append(f"路径: {' → '.join(fact.path)}")
+        if fact.evidence_chunk_ids:
+            parts.append(f"证据块: {', '.join(fact.evidence_chunk_ids)}")
+        return "；".join(parts)
 
     def _recall_rewrite_variants(self, query, query_embedding, qdrant_filter, top_k) -> list:
         """改写泛化路召回"""
