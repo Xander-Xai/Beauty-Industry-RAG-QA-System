@@ -69,3 +69,5 @@ Keep this `AGENTS.md` section as the canonical instruction for coding agents. Pu
 ### Beauty-industry corpus and evidence boundary
 
 For this repository, never publish proprietary formulas or formulation records, non-public ingredient/product/quality dossiers, supplier/customer information, internal regulatory assessments, scanned business documents, OCR extracts, embeddings or indexes derived from restricted source material, or licensed regulatory content without redistribution rights. Public legal/regulatory sources must retain source URL, version/date, applicability context, and license/redistribution basis. Synthetic corpus examples must be labelled synthetic and must not be represented as real enterprise knowledge.
+
+For this repository, run `python scripts/check_public_repository_boundary.py` and `python -m pytest tests/test_check_public_repository_boundary.py -q` as part of the publication gate. The working-tree guard complements, but does not replace, manual review of PR metadata and generated artifacts.
