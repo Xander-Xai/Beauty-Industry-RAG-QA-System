@@ -64,7 +64,8 @@ Deleting a file in a new commit does not remove it from prior commits, tags, rel
 
 ### Documentation ownership
 
-Keep this `AGENTS.md` section as the canonical instruction for coding agents. Put product-level publication scope in an existing authoritative `SPEC.md) when one exists; do not create a duplicate specification solely to repeat these rules. Keep README navigation concise and do not create parallel governance ledgers or scanners without an evidenced need.
+Keep this `AGENTS.md` section as the canonical instruction for coding agents. Put product-level publication scope in an existing authoritative `SPEC.md` when one exists; do not create a duplicate specification solely to repeat these rules. Keep README navigation concise and do not create parallel governance ledgers or scanners without an evidenced need.
+
 ### Beauty-industry corpus and evidence boundary
 
 For this repository, never publish proprietary formulas or formulation records, non-public ingredient/product/quality dossiers, supplier/customer information, internal regulatory assessments, scanned business documents, OCR extracts, embeddings or indexes derived from restricted source material, or licensed regulatory content without redistribution rights. Public legal/regulatory sources must retain source URL, version/date, applicability context, and license/redistribution basis. Synthetic corpus examples must be labelled synthetic and must not be represented as real enterprise knowledge.
