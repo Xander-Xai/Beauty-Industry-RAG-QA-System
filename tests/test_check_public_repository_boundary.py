@@ -178,6 +178,7 @@ def test_policy_documents_are_exempt(tmp_path: Path, name: str) -> None:
 
     assert career_content_violations([path], tmp_path) == []
 
+
 @pytest.mark.parametrize("name", ["AGENTS.md", "CLAUDE.md"])
 def test_agent_policy_files_remain_secret_scanned(tmp_path: Path, name: str) -> None:
     path = write(tmp_path, name, f'api_key = "{_OPENAI}"')
