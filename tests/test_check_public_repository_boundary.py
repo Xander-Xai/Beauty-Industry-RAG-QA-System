@@ -170,9 +170,11 @@ def test_binary_or_jsonl_files_are_not_scanned_for_prose(tmp_path: Path) -> None
     assert career_content_violations([path], tmp_path) == []
 
 
-def test_policy_documents_are_exempt(tmp_path: Path) -> None:
-    """DATA_PROVENANCE.md names the audit areas and must be allowed to."""
-    path = write(tmp_path, DATA_PROVENANCE_DOC, "本文件审计简历、面试、求职类内容的清除情况。")
+@pytest.mark.parametrize("name", [DATA_PROVENANCE_DOC, "AGENTS.md", "CLAUDE.md"])
+def test_policy_documents_are_exempt(tmp_path: Path, name: str) -> None:
+    """Policy documents must be able to name forbidden content without making
+    ordinary source/docs exempt from the career-material checks."""
+    path = write(tmp_path, name, "本文件审计简历、面试、求职类内容的清除情况。")
 
     assert career_content_violations([path], tmp_path) == []
 
