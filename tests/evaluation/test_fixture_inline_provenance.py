@@ -17,10 +17,13 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = REPO_ROOT / "DATA_MANIFEST.json"
 
-GOLDEN_SET_FAMILY = (
+SYNTHETIC_ASSETS = (
     "tests/evaluation/golden_set.jsonl",
     "tests/evaluation/golden_set_expanded.jsonl",
     "tests/evaluation/sample_golden_set.jsonl",
+    "tests/evaluation/answer_eval_set.jsonl",
+    "tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl",
+    "offline/finetune_data.json",
 )
 
 
@@ -31,10 +34,15 @@ def manifest_assets() -> dict[str, dict]:
 
 
 def _records(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".json":
+        decoded = json.loads(text)
+        assert isinstance(decoded, list), f"{path} must be a JSON array of records"
+        return decoded
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
-@pytest.mark.parametrize("asset_path", GOLDEN_SET_FAMILY)
+@pytest.mark.parametrize("asset_path", SYNTHETIC_ASSETS)
 def test_manifest_declares_inline_data_class_marker(asset_path: str, manifest_assets: dict[str, dict]) -> None:
     asset = manifest_assets[asset_path]
 
@@ -43,7 +51,7 @@ def test_manifest_declares_inline_data_class_marker(asset_path: str, manifest_as
     assert "record_marker_absent_reason" not in asset
 
 
-@pytest.mark.parametrize("asset_path", GOLDEN_SET_FAMILY)
+@pytest.mark.parametrize("asset_path", SYNTHETIC_ASSETS)
 def test_every_record_carries_the_manifest_class(asset_path: str, manifest_assets: dict[str, dict]) -> None:
     expected = manifest_assets[asset_path]["class"]
     records = _records(REPO_ROOT / asset_path)

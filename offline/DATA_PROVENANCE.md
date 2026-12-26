@@ -17,6 +17,11 @@
 
 完整边界见 [`DATA_PROVENANCE.md`](../DATA_PROVENANCE.md) 第 4 节。
 
+`finetune_data.json` 的每个对象现已带顶层 `"_data_class": "SYNTHETIC"`（取值来自
+`DATA_MANIFEST.json` 的 `class`）。本 sidecar 仍作为文件级说明；该字段不进入训练
+模板，训练输出侧的披露要求仍按 `offline/training_provenance.py` 执行，行内标识也
+不随字段级投影传播。
+
 ## 替换为真实语料时
 
 1. 确认语料来源与再分发许可，来源无法确认的材料先进入

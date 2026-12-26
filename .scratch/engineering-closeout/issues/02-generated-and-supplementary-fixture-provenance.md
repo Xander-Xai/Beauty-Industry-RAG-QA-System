@@ -1,6 +1,6 @@
 # 02 — generated and supplementary fixtures inline provenance
 
-**Status:** ready-for-agent
+**Status:** done
 **Blocked by:** `01-golden-set-inline-provenance.md`
 **Parent:** `.scratch/engineering-closeout/spec.md`
 
@@ -36,13 +36,13 @@ Documentation updates:
 
 ## Acceptance criteria
 
-- [ ] All six spec-listed assets have every record carrying `_data_class` equal to the manifest `class` (`SYNTHETIC`).
-- [ ] `DATA_MANIFEST.json` has no `record_marker: "none"` for those six assets and declares `inline:_data_class` with no absent reason.
-- [ ] Committed `annotation_workpackage_v1.jsonl` equals generator output; generator derives class from manifest and omits it for unclassified sources.
-- [ ] Workpackage invariants (unscorable, no annotator/reviewer/date, no fabricated corpus identity) still pass.
-- [ ] `answer_eval_set.jsonl` loader and `offline/finetune_qlora.py` loader still work with unknown `_data_class` keys; existing fields unchanged.
-- [ ] `DATA_PROVENANCE.md` and dated backlog docs record closure plus remaining field-projection limit.
-- [ ] Boundary and consistency guards pass; relevant tests pass.
+- [x] All six spec-listed assets have every record carrying `_data_class` equal to the manifest `class` (`SYNTHETIC`).
+- [x] `DATA_MANIFEST.json` has no `record_marker: "none"` for those six assets and declares `inline:_data_class` with no absent reason.
+- [x] Committed `annotation_workpackage_v1.jsonl` equals generator output; generator derives class from manifest and omits it for unclassified sources.
+- [x] Workpackage invariants (unscorable, no annotator/reviewer/date, no fabricated corpus identity) still pass.
+- [x] `answer_eval_set.jsonl` loader and `offline/finetune_qlora.py` loader still work with unknown `_data_class` keys; existing fields unchanged.
+- [x] `DATA_PROVENANCE.md` and dated backlog docs record closure plus remaining field-projection limit.
+- [x] Boundary and consistency guards pass; relevant tests pass.
 
 ## Verification
 
@@ -56,3 +56,5 @@ Documentation updates:
 ## Status history
 
 - 2026-12-26 — created; blocked by ticket 01.
+- 2026-12-26 — moved to in-progress; extending inline-provenance and generator tests first.
+- 2026-12-26 — done. Red run: 7 failed, 7 errors, 9 passed (missing markers and missing `build_records` field support). Added `_data_class` to 12 rows of `answer_eval_set.jsonl` and 40 objects of `offline/finetune_data.json`, preserving all existing values; updated the generator to derive class via `declared_data_class` / omit unclassified, and regenerated the 70-row workpackage. Green run: `python3 -m pytest tests/test_annotation_workpackage.py tests/evaluation/test_fixture_inline_provenance.py tests/evaluation/test_answer_eval.py tests/offline/test_training_provenance.py tests/test_finetune_pipeline.py tests/validation/test_annotation_backlog_disclosure.py tests/validation/test_regulatory_review_checklist.py tests/test_check_public_repository_boundary.py tests/test_check_repo_consistency.py -q` → 868 passed in 26.40s. `check_public_repository_boundary.py` and `check_repo_consistency.py` both exited 0. Record-level closure documented; field-level projection limitation remains documented.

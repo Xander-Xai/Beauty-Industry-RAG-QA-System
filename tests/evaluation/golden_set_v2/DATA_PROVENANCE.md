@@ -19,6 +19,10 @@
 也不能作为安全评估依据。完整边界见仓库根目录的
 [`DATA_PROVENANCE.md`](../../../DATA_PROVENANCE.md) 第 4 节。
 
+`annotation_workpackage_v1.jsonl` 的每条记录现已带顶层 `"_data_class": "SYNTHETIC"`，
+由 `build_annotation_workpackage.py` 从源数据集的 `DATA_MANIFEST.json` `class` 派生；
+未登记来源不会写入该字段。本 sidecar 仍作为文件级说明，行内标识不随字段级投影传播。
+
 ## 特别注意
 
 标注工作表中部分行的 `question` 会故意提到并不存在的

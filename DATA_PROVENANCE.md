@@ -259,8 +259,19 @@ SHA-256 / 合成声明写在标题之后、问题表格之前——单独复制�
 不需要打开 sidecar 就能知道它是什么。清单里查不到的源数据集得到
 `UNCLASSIFIED` 与"来源未经确认"的说明，同样不会得到任何肯定性断言。
 
-**仍然存在的缺口**：原始 JSONL 行本身仍没有行内标识。这是刻意推迟的数据集版本
-变更，理由与代价见 backlog 第 1.4 节。
+**2026-12-26 关闭记录**：六个合成评测资产（`tests/evaluation/golden_set.jsonl`、
+`tests/evaluation/golden_set_expanded.jsonl`、`tests/evaluation/sample_golden_set.jsonl`、
+`tests/evaluation/answer_eval_set.jsonl`、
+`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`、
+`offline/finetune_data.json`）的每条记录/对象现已带顶层
+`"_data_class": "SYNTHETIC"`，取值来自 `DATA_MANIFEST.json` 的 `class`；对应清单条目
+声明 `record_marker: "inline:_data_class"` 且不含 `record_marker_absent_reason`，
+由 CI 按记录核对。标注工作表由生成器从源数据集清单类别派生该字段；未登记来源的
+工作单不写 `_data_class`。此前推迟该项的数据集版本分析与代价见 backlog 第 1.4 节。
+
+**仍然存在的字段级限制**：行内标识只随**整条记录**传播；用 `jq .contexts` 抽取字段
+或把字段值粘贴到别处时会丢失该标识，这类字段级投影仍不带行内来源声明，也不得据此
+当作真实法规材料。
 
 CI 中强制第 1、2 条的是 `check_public_repository_boundary.py` 的第 6 项检查
 （`fabricated_regulatory_authority_violations`）与

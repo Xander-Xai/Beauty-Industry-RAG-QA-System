@@ -52,6 +52,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from benchmarks.dataset import DatasetError, load_rows  # noqa: E402
+from benchmarks.provenance import UNCLASSIFIED_DATA_CLASS, declared_data_class  # noqa: E402
 
 EXIT_OK = 0
 EXIT_DATASET_ERROR = 2
@@ -126,12 +127,20 @@ def primary_category(row: dict) -> str | None:
     return None
 
 
-def build_records(rows: Sequence[dict], quota: dict[str, int] | None = None) -> list[dict]:
+def build_records(
+    rows: Sequence[dict],
+    quota: dict[str, int] | None = None,
+    data_class: str | None = None,
+) -> list[dict]:
     """Select a category-balanced subset and build worksheet records.
 
     Deterministic: rows are visited in file order and each category takes the
     first ``quota`` samples assigned to it, so re-running on an unchanged dataset
     yields an identical package.
+
+    ``data_class`` comes from the source dataset's ``DATA_MANIFEST.json`` entry
+    via ``benchmarks.provenance.declared_data_class``. When it is absent or
+    unclassified, the record omits ``_data_class`` rather than inventing a claim.
     """
     quota = quota or DEFAULT_QUOTA
     selected: dict[str, list[tuple[int, dict]]] = {name: [] for name in CATEGORIES}
@@ -148,48 +157,49 @@ def build_records(rows: Sequence[dict], quota: dict[str, int] | None = None) -> 
     for category in CATEGORIES:
         for index, row in selected[category]:
             sample_id = f"{index:04d}"
-            records.append(
-                {
-                    "workpackage_schema": WORKPACKAGE_SCHEMA_VERSION,
-                    "workpackage_id": f"WP-{len(records) + 1:04d}",
-                    "sample_id": sample_id,
-                    "category": category,
-                    "question": str(row.get("question") or ""),
-                    "business_type": row.get("business_type"),
-                    "difficulty": row.get("difficulty"),
-                    # Verbatim from the source set; candidate evidence, not
-                    # validated ground truth. A reviewer decides whether it stays.
-                    "candidate_contexts": list(row.get("contexts") or []),
-                    "source_ground_truth": str(row.get("ground_truth") or ""),
-                    "candidate": {
-                        "source": "llm_candidate",
-                        "review_status": "DRAFT_UNVERIFIED",
-                        "annotator": "",
-                        "method": "manual-passage-mapping",
-                        "annotated_at": "",
-                        "reviewed_by": "",
-                        "reviewed_at": "",
-                    },
-                    "to_fill": [
-                        "corpus_version",
-                        "corpus_sha256",
-                        "annotations[].doc_id",
-                        "annotations[].chunk_id",
-                        "annotations[].relevance",
-                        "visual_required",
-                        "complexity_label",
-                        "annotation.annotator",
-                        "annotation.annotated_at",
-                        "annotation.reviewed_by",
-                        "annotation.reviewed_at",
-                    ],
-                    "blocking_reasons": [
-                        "no_corpus_mapping" if not row.get("annotations") else "corpus_mapping_not_verified",
-                        "not_human_reviewed",
-                    ],
-                    "scorable": False,
-                }
-            )
+            record = {
+                "workpackage_schema": WORKPACKAGE_SCHEMA_VERSION,
+                "workpackage_id": f"WP-{len(records) + 1:04d}",
+                "sample_id": sample_id,
+                "category": category,
+                "question": str(row.get("question") or ""),
+                "business_type": row.get("business_type"),
+                "difficulty": row.get("difficulty"),
+                # Verbatim from the source set; candidate evidence, not
+                # validated ground truth. A reviewer decides whether it stays.
+                "candidate_contexts": list(row.get("contexts") or []),
+                "source_ground_truth": str(row.get("ground_truth") or ""),
+                "candidate": {
+                    "source": "llm_candidate",
+                    "review_status": "DRAFT_UNVERIFIED",
+                    "annotator": "",
+                    "method": "manual-passage-mapping",
+                    "annotated_at": "",
+                    "reviewed_by": "",
+                    "reviewed_at": "",
+                },
+                "to_fill": [
+                    "corpus_version",
+                    "corpus_sha256",
+                    "annotations[].doc_id",
+                    "annotations[].chunk_id",
+                    "annotations[].relevance",
+                    "visual_required",
+                    "complexity_label",
+                    "annotation.annotator",
+                    "annotation.annotated_at",
+                    "annotation.reviewed_by",
+                    "annotation.reviewed_at",
+                ],
+                "blocking_reasons": [
+                    "no_corpus_mapping" if not row.get("annotations") else "corpus_mapping_not_verified",
+                    "not_human_reviewed",
+                ],
+                "scorable": False,
+            }
+            if data_class and data_class != UNCLASSIFIED_DATA_CLASS:
+                record["_data_class"] = data_class
+            records.append(record)
     return records
 
 
@@ -292,7 +302,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"dataset error: {exc}", file=sys.stderr)
         return EXIT_DATASET_ERROR
 
-    records = build_records(rows)
+    data_class, _ = declared_data_class(args.dataset)
+    records = build_records(rows, data_class=data_class)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)

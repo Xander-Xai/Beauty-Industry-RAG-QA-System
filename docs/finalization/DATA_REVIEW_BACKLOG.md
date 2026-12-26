@@ -178,6 +178,22 @@
 （`.scratch/engineering-closeout/issues/02-generated-and-supplementary-fixture-provenance.md`）
 处理。以上原始分析保留为当日历史记录。
 
+**2026-12-26 关闭记录（ticket 02 完成）**：全部六个合成评测资产的每条记录/对象
+现已带顶层 `"_data_class": "SYNTHETIC"`，取值来自 `DATA_MANIFEST.json` 的 `class`：
+`tests/evaluation/golden_set.jsonl`、`tests/evaluation/golden_set_expanded.jsonl`、
+`tests/evaluation/sample_golden_set.jsonl`（ticket 01 完成），以及
+`tests/evaluation/answer_eval_set.jsonl`、`offline/finetune_data.json` 与
+`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`（ticket 02 完成；
+工作表由生成器重新产出）。六个清单条目均改为 `record_marker: "inline:_data_class"`
+并删除 `record_marker_absent_reason`。标注工作表生成器通过
+`benchmarks.provenance.declared_data_class` 从源数据集清单 `class` 派生
+`_data_class`；未登记来源不写该字段，不默认标为 `SYNTHETIC`。既有字段值、行数与
+顺序未因本项改变。
+**剩余限制（未关闭，且不由本项解决）**：行内标识只随整条 JSON 记录传播。用
+`jq .contexts` 抽取字段或直接粘贴 `contexts`/`question` 等字段值时，标识不会跟随；
+字段级投影仍可能脱离声明单独传播，要解决只能改写被测文本本身。原始分析与建议保留
+为历史记录。
+
 ### 1.5 本轮未处置的原始理由（保留）
 
 `offline/finetune_data.json`、`tests/evaluation/golden_set*.jsonl`、
@@ -197,6 +213,11 @@
 一份被单独转发、粘贴或检索命中的 `golden_set.jsonl` 行，脱离 sidecar 后仍然读起来
 像真实法规结论。1.3 的产物侧标识把最常见的转发路径堵住了，但**原始夹具行的这个
 缺口本轮没有关闭**，也没有把它记为已解决。
+
+**2026-12-26 更正**：以上"原始夹具行没有行内标识 / 缺口未关闭 / 待决定是否执行
+1.4 数据集版本变更"描述的是 2026-12-26 更早时点的状态。六个合成评测资产的记录级
+`_data_class` 已由 ticket 01 与 ticket 02 于 2026-12-26 完成，见 1.4 的关闭记录；
+字段级投影限制仍然存在。下方保留原历史分析及未勾选清单，不追改成当时已完成。
 
 **待人工完成的核验**：
 
@@ -255,6 +276,10 @@
 
 **边界**：这让 Markdown 单独传播时读者能看到数据性质，但**不改变**原始 JSONL 行没有
 行内标识这一事实——那一项仍是 1.4 描述的数据集版本变更，未在本次执行。
+
+**2026-12-26 更正**：上述"原始 JSONL 行没有行内标识"是 1.6 执行时点的历史状态；
+随后同日的 1.4 关闭记录已为全部六个合成评测资产加入记录级 `_data_class`。1.6 的
+Markdown 披露范围本身未变，字段级投影限制仍适用。
 
 回归用例见 `tests/validation/test_annotation_backlog_disclosure.py`，覆盖已登记合成
 数据、未登记数据、仓库外路径、空标注集，以及"只保留文件前半部分"的独立传播场景。
