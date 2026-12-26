@@ -39,7 +39,7 @@ jobs:
 
       # This workflow runs on pull requests and is a merge check. Fail on findings.
       - name: Run pip-audit (merge gate)
-        run: pip-audit --strict --desc --requirement requirements.txt
+        run: python scripts/security/run_pip_audit.py --requirement requirements.txt
 
   secret-scan:
     name: 敏感信息扫描
