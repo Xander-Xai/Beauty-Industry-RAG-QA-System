@@ -21,6 +21,10 @@
 也不能作为安全评估依据。完整边界见仓库根目录的
 [`DATA_PROVENANCE.md`](../../DATA_PROVENANCE.md) 第 4 节。
 
+上表 `SYNTHETIC` JSONL 的每条记录现已带顶层 `"_data_class": "SYNTHETIC"`（取值来自
+`DATA_MANIFEST.json` 的 `class`）。本 sidecar 仍是文件级说明；行内标识只随整条记录
+传播，`jq .contexts` 等字段级投影不会携带它。
+
 ## 特别注意
 
 `answer_eval_set.jsonl` 中部分用例的 `question` 会故意提到并不存在的

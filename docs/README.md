@@ -48,6 +48,7 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [Glossary](../GLOSSARY.md)
 - [Issue tracker convention](agents/issue-tracker.md) · [Domain reading order](agents/domain.md)
 - [ADR 0001: Dual-track closeout boundary](adr/0001-dual-track-closeout-boundary.md)
+- [ADR 0002: inline provenance for synthetic evaluation fixtures](adr/0002-synthetic-fixture-inline-provenance.md)
 
 ### Evaluation
 

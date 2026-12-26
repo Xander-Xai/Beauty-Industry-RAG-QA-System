@@ -4,7 +4,7 @@
 
 - **data class**: `SYNTHETIC`
 - **carries real regulatory claims**: no (as declared in `DATA_MANIFEST.json`)
-- **source dataset**: `tests/evaluation/golden_set.jsonl` (sha256:`36cdaf4452a573eb77856c7c406ac091898f9895c2d7b5cd034348f2c4aac7df`, 301 samples)
+- **source dataset**: `tests/evaluation/golden_set.jsonl` (sha256:`4b3b0f488430377b05df94e323a8dcb2599174d5f6033607e7a22be8a00e75b9`, 301 samples)
 
 Every `question` quoted below is copied from that dataset. It is retained here
 only so an annotator knows which text must be mapped against a corpus — it is
