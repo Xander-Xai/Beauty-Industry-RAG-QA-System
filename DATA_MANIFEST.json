@@ -98,7 +98,7 @@
         "answer",
         "ground_truth"
       ],
-      "regulatory_shaped_fields_evidence": "110 of 301 rows name a regulation instrument (contexts 91, answer 14, ground_truth 21, question 10); 116 carry a limit-shaped value (contexts 182, ground_truth 115, answer 78, question 5); 51 carry both. contexts is retrieval ground truth and question is the retrieval query, so neither may receive an inline marker without changing what is measured."
+      "regulatory_shaped_fields_evidence": "110 of 301 rows name a regulation instrument (contexts 91, answer 14, ground_truth 21, question 10); 116 carry a limit-shaped value (contexts 182, ground_truth 115, answer 78, question 5); 51 carry both. contexts is retrieval ground truth and question is the retrieval query, so neither may receive a field-level text marker without changing what is measured."
     },
     {
       "path": "tests/evaluation/golden_set_expanded.jsonl",

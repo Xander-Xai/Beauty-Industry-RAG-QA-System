@@ -56,6 +56,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CANONICAL_DOCS = [
     ROOT / "README.md",
     ROOT / "PRD.md",
+    ROOT / "GLOSSARY.md",
     *sorted((ROOT / "docs").glob("*.md")),
     # Validation records and the benchmark artifact contract make the same
     # evidence claims as the guides, so they are held to the same guard. They
