@@ -67,6 +67,7 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [Real RAGAS evaluation status](validation/real-ragas-evaluation.md) · [Qdrant local validation](validation/qdrant-local-real-validation.md)
 - [Context-memory/cache isolation](validation/context-memory-cache-isolation-20261124.md) · [Strict backend failure behavior](validation/strict-backend-failures-20261124.md)
 - [Runtime/security validation snapshot](validation/v2.5-runtime-security-validation.md): `v2.5` is a historical working label, not a release.
+- [Closeout readiness snapshot (2026-12-26)](validation/closeout-readiness-20261226.md): exact `main` SHA, CI/Release/deployment state, CVE `CVE-2026-137940` reachability check and open PR/Issue triage.
 - [Real corpus pre-review](validation/real-corpus-v1-pre-review.md) · [Real RAG evaluation bootstrap](validation/real-rag-evaluation-bootstrap.md)
 - [Earlier BM25 run snapshot](validation/real-v1-bm25-run.md) · [Production-index governance](validation/production-index-governance.md)
 - Each dated validation record is scoped to its stated data and environment; it does not override the current architecture or evidence map.
