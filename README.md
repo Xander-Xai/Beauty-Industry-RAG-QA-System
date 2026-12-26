@@ -23,6 +23,34 @@
 
 示例和评测资产的来源、合成声明及使用边界见 [数据来源与公开边界](DATA_PROVENANCE.md)。本仓库不代表任何组织的官方产品，也不提供私有业务数据、凭据或生产部署服务。
 
+## 收尾声明：本地演示、假设与非目标
+
+### 一句话演示
+
+在本地启动服务后，向系统提出一个要求法规出处的问题：请求依次经过身份与部门权限校验、Query Rewrite、授权检索、Evidence Gate 与 Answer Gate，返回带证据引用的回答或明确的拒答；缺少真实模型权重、生产部署或具名人工审核的部分明确保持 `PENDING`。
+
+### 必须成立的假设
+
+| # | 假设 | 当前证据等级 | 核验方式 |
+|---|---|---|---|
+| 1 | 仅用 Python 3.11 与仓库依赖即可在本地启动 API 并运行目标测试，不依赖 GPU、外部模型权重或生产数据库 | `PENDING` | 完整本地启动尚未在本收尾文档验证；本轮只验证与本收尾相关的测试与守卫 |
+| 2 | 演示默认使用合成语料；合成数据只用于检索/门控实现验证，不构成法律意见、真实法规结论或现行要求 | `REPO_VERIFIED` | [`DATA_MANIFEST.json`](DATA_MANIFEST.json)、[数据来源与公开边界](DATA_PROVENANCE.md) 与 `scripts/check_public_repository_boundary.py` |
+| 3 | 权限检查、Query Rewrite、Evidence Gate、Answer Gate 与降级路径的行为由确定性测试覆盖 | `REPO_VERIFIED` | 仓库测试集与[证据地图](docs/evidence-map.md) |
+| 4 | `Real Corpus V1` 的既有 BM25 结果只按已记录的日期/环境/语料范围引用，不在本机重新宣称 | `LOCAL_REAL_VALIDATION` | [冻结基线报告](docs/validation/real-v1-approved-bm25-run.md) |
+| 5 | 真实嵌入/重排/视觉模型权重、生产部署与具名人工审核在本轮不可得，相关能力保持 `PENDING` | `PENDING` | [未执行运行时验证索引](docs/deferred-runtime-validation.md) 与[验收矩阵](docs/finalization/ACCEPTANCE_MATRIX.md) |
+| 6 | 六个合成评测资产的每条记录现已带 `_data_class: "SYNTHETIC"`，记录级标记已关闭；字段级投影（如只抽取 `contexts`）仍会丢失该标记，限制仍在 | `REPO_VERIFIED` | `DATA_MANIFEST.json`、`tests/evaluation/test_fixture_inline_provenance.py` 与 `scripts/check_public_repository_boundary.py` |
+| 7 | 读者只看 README、证据地图与数据声明即可区分已验证代码、本地实测与未执行项 | `REPO_VERIFIED` | 本节与 `tests/validation/test_workflow_docs.py` |
+
+本节引用[证据地图](docs/evidence-map.md)的规范证据等级、[数据来源与公开边界](DATA_PROVENANCE.md)、[术语表](GLOSSARY.md)及 [ADR](docs/adr/) 中的架构与来源决策；合成数据与投影边界以这些文档为准，不以本节替代证据记录。
+
+### 非目标
+
+- 不构成法律意见，也不提供现行法规结论或监管时效性判断；不把合成限值或引用写成真实要求。
+- 不新增真实用户数据、生产凭据、第三方私有语料或真实模型权重。
+- 不声称生产部署、真实 Dense/Hybrid 指标、真实 CrossEncoder 效果或具名人工审核已经完成；相关能力保持 `PENDING`。
+- 不重写冻结的 `Real Corpus V1` 证据或已审核标注（`annotations_v1_reviewed.jsonl`）。
+- 不引入 Spec Kit、额外 Agent 框架或重复服务路径；不把 `PENDING` / `NOT_RUN` 合并成“已完成”。
+
 ## 核心功能
 
 - **多模态知识工程：** 解析 PDF、DOCX、XLSX、文本及图片；OCR/CLIP 接口和资产路径可配置，真实模型 smoke 尚未完成。

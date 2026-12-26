@@ -1,6 +1,6 @@
 # 03 — README closeout declaration and workflow tests
 
-**Status:** ready-for-agent
+**Status:** done
 **Blocked by:** `02-generated-and-supplementary-fixture-provenance.md`
 **Parent:** `.scratch/engineering-closeout/spec.md`
 
@@ -26,11 +26,11 @@ The test must fail before the README section is added (red), then pass after imp
 
 ## Acceptance criteria
 
-- [ ] Root README has the closeout section with demo sentence, assumptions table (correct evidence levels/links), and non-goals, and does not overclaim.
-- [ ] `tests/validation/test_workflow_docs.py` covers workflow docs, AGENTS link section, docs index, gitignore spike rule, ticket format/blocker acyclicity, and README closeout contract.
-- [ ] New test is observed red before the README change and green after.
-- [ ] `tests/validation/test_workflow_docs.py` and existing guard tests pass; boundary and consistency guards pass.
-- [ ] No forbidden career/private-content wording is introduced.
+- [x] Root README has the closeout section with demo sentence, assumptions table (correct evidence levels/links), and non-goals, and does not overclaim.
+- [x] `tests/validation/test_workflow_docs.py` covers workflow docs, AGENTS link section, docs index, gitignore spike rule, ticket format/blocker acyclicity, and README closeout contract.
+- [x] New test is observed red before the README change and green after.
+- [x] `tests/validation/test_workflow_docs.py` and existing guard tests pass; boundary and consistency guards pass.
+- [x] No forbidden career/private-content wording is introduced.
 
 ## Verification
 
@@ -43,3 +43,5 @@ The test must fail before the README section is added (red), then pass after imp
 ## Status history
 
 - 2026-12-26 — created; blocked by ticket 02.
+- 2026-12-26 — moved to in-progress after ticket 02 done; writing the red workflow-docs test before adding the README closeout section.
+- 2026-12-26 — observed red (`test_readme_closeout_declaration_matches_contract` failed: missing closeout heading), then added the README closeout section and tests; green: 750 passed across `tests/validation/test_workflow_docs.py`, `tests/test_check_repo_consistency.py`, and `tests/test_check_public_repository_boundary.py`; `check_public_repository_boundary.py` and `check_repo_consistency.py` passed; marked done.
