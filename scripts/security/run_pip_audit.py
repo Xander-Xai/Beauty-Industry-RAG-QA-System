@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import json
 import re
 import shlex
@@ -83,6 +84,7 @@ def load_waivers(manifest_path: Path | str, *, today: date | None = None) -> lis
     if not isinstance(data, list) or not data:
         raise WaiverError("waiver manifest must be a non-empty JSON array")
     validated: list[dict] = []
+    seen_ids: set[str] = set()
     for index, entry in enumerate(data):
         if not isinstance(entry, dict):
             raise WaiverError(f"waiver[{index}] must be a JSON object")
@@ -92,6 +94,9 @@ def load_waivers(manifest_path: Path | str, *, today: date | None = None) -> lis
         waiver_id = _validate_text_field(entry, "id", index)
         if not _CVE_RE.fullmatch(waiver_id):
             raise WaiverError(f"waiver[{index}].id is not a concrete CVE id: {waiver_id!r}")
+        if waiver_id in seen_ids:
+            raise WaiverError(f"waiver[{index}].id is duplicated: {waiver_id!r}")
+        seen_ids.add(waiver_id)
         package = _validate_text_field(entry, "package", index)
         if not _PACKAGE_RE.fullmatch(package):
             raise WaiverError(f"waiver[{index}].package is invalid: {package!r}")
@@ -105,8 +110,7 @@ def load_waivers(manifest_path: Path | str, *, today: date | None = None) -> lis
         expires = _parse_iso_date(expires_on, f"waiver[{index}].expires_on")
         if today_date > expires:
             raise WaiverError(
-                f"waiver[{index}] for {waiver_id} expired on {expires_on} "
-                f"(today={today_date.isoformat()})"
+                f"waiver[{index}] for {waiver_id} expired on {expires_on} " f"(today={today_date.isoformat()})"
             )
         symbol = _validate_text_field(entry, "forbidden_symbol", index)
         if not _SYMBOL_RE.fullmatch(symbol):
@@ -170,21 +174,36 @@ def scan_for_forbidden_symbols(root: Path | str, waivers: list[dict]) -> list[st
     return hits
 
 
+def verify_installed_versions(waivers: list[dict]) -> None:
+    for waiver in waivers:
+        package = waiver["package"]
+        expected = waiver["version"]
+        try:
+            installed = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError as exc:
+            raise WaiverError(
+                f"waiver for {waiver['id']} requires {package}=={expected} " "but the package is not installed"
+            ) from exc
+        if installed != expected:
+            raise WaiverError(
+                f"waiver for {waiver['id']} requires {package}=={expected} " f"but installed version is {installed}"
+            )
+
+
 def build_pip_audit_command(
     *,
     manifest_path: Path | str | None = None,
     requirement: str | Path = "requirements.txt",
     today: date | str | None = None,
     root: Path | str | None = None,
+    verify_installed: bool = False,
 ) -> list[str]:
     root_path = Path(root) if root is not None else ROOT
-    manifest = (
-        Path(manifest_path)
-        if manifest_path is not None
-        else root_path / ".github" / "pip-audit-waivers.json"
-    )
+    manifest = Path(manifest_path) if manifest_path is not None else root_path / ".github" / "pip-audit-waivers.json"
     today_date = _parse_iso_date(today, "--today") if isinstance(today, str) else (today or date.today())
     waivers = load_waivers(manifest, today=today_date)
+    if verify_installed:
+        verify_installed_versions(waivers)
     hits = scan_for_forbidden_symbols(root_path, waivers)
     if hits:
         raise WaiverError("forbidden waiver symbol found: " + "; ".join(hits))
@@ -214,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
             requirement=args.requirement,
             today=args.today,
             root=args.root,
+            verify_installed=not args.dry_run,
         )
     except WaiverError as exc:
         print(f"pip-audit waiver check failed: {exc}", file=sys.stderr)

@@ -19,7 +19,16 @@
       "common",
       "auth",
       "benchmarks",
-      "docs/demo"
+      "docs/demo",
+      "run_services.py",
+      "admission",
+      "dags",
+      "api-gateway",
+      "cache-service",
+      "generation-service",
+      "monitoring-service",
+      "retrieval-service",
+      "rewrite-service"
     ]
   }
 ]

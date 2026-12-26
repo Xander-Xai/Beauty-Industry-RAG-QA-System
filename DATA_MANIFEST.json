@@ -456,6 +456,15 @@
       "record_marker": "file",
       "regulatory_shaped_fields": [],
       "regulatory_shaped_fields_evidence": "Contains implementation paths, test references, package versions, and explicit PENDING/BLOCKED real-document evidence status; contains no source document text."
+    },
+    {
+      "path": ".github/pip-audit-waivers.json",
+      "class": "GOVERNANCE",
+      "purpose": "time-bounded, fail-closed pip-audit waiver manifest with expiry date, pinned package version and scanned source paths; records a dependency audit decision and no regulatory conclusion",
+      "carries_real_regulatory_claims": false,
+      "record_marker": "file",
+      "regulatory_shaped_fields": [],
+      "regulatory_shaped_fields_evidence": "Contains CVE id, package name/version, expiry date, justification text and repository paths only; no source document text."
     }
   ]
 }

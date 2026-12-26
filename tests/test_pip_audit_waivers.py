@@ -200,6 +200,91 @@ def test_real_repository_manifest_is_valid_single_cve_and_source_has_no_imagemat
     assert runner.scan_for_forbidden_symbols(REPO_ROOT, waivers) == []
 
 
+def test_duplicate_cve_ids_are_rejected(tmp_path):
+    runner = _load_runner()
+    manifest = tmp_path / ".github" / "pip-audit-waivers.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps([_waiver(), _waiver()]), encoding="utf-8")
+    (tmp_path / "app.py").write_text("print('clean')\n", encoding="utf-8")
+
+    with pytest.raises(runner.WaiverError):
+        runner.load_waivers(manifest, today=date(2026, 12, 27))
+
+
+def test_installed_version_mismatch_fails_closed(tmp_path, monkeypatch):
+    runner = _load_runner()
+    manifest = _make_tree(tmp_path)
+    monkeypatch.setattr(runner.importlib.metadata, "version", lambda package: "13.0.0")
+
+    runner.build_pip_audit_command(
+        manifest_path=manifest,
+        requirement="requirements.txt",
+        today=date(2026, 12, 27),
+        root=tmp_path,
+        verify_installed=True,
+    )
+
+    monkeypatch.setattr(runner.importlib.metadata, "version", lambda package: "12.2.0")
+    with pytest.raises(runner.WaiverError):
+        runner.build_pip_audit_command(
+            manifest_path=manifest,
+            requirement="requirements.txt",
+            today=date(2026, 12, 27),
+            root=tmp_path,
+            verify_installed=True,
+        )
+
+    def _missing(package):
+        raise runner.importlib.metadata.PackageNotFoundError(package)
+
+    monkeypatch.setattr(runner.importlib.metadata, "version", _missing)
+    with pytest.raises(runner.WaiverError):
+        runner.build_pip_audit_command(
+            manifest_path=manifest,
+            requirement="requirements.txt",
+            today=date(2026, 12, 27),
+            root=tmp_path,
+            verify_installed=True,
+        )
+
+
+def test_manifest_scan_paths_cover_production_and_services_and_expiry_boundary():
+    runner = _load_runner()
+    data = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    scan_paths = set(data[0]["scan_paths"])
+    required = {
+        "app.py",
+        "run_offline.py",
+        "run_services.py",
+        "admission",
+        "dags",
+        "api-gateway",
+        "cache-service",
+        "generation-service",
+        "monitoring-service",
+        "retrieval-service",
+        "rewrite-service",
+    }
+    assert required <= scan_paths
+    for relative_path in scan_paths:
+        assert (REPO_ROOT / relative_path).exists(), relative_path
+
+    valid = runner.build_pip_audit_command(
+        manifest_path=MANIFEST,
+        requirement="requirements.txt",
+        today=date(2027, 1, 10),
+        root=REPO_ROOT,
+    )
+    assert "--ignore-vuln" in valid
+    with pytest.raises(runner.WaiverError):
+        runner.build_pip_audit_command(
+            manifest_path=MANIFEST,
+            requirement="requirements.txt",
+            today=date(2027, 1, 11),
+            root=REPO_ROOT,
+        )
+
+
 def test_security_workflow_uses_waiver_runner_not_bare_or_hardcoded_ignore():
     text = (REPO_ROOT / ".github" / "workflows" / "security.yml").read_text(encoding="utf-8")
     assert "python scripts/security/run_pip_audit.py --requirement requirements.txt" in text
