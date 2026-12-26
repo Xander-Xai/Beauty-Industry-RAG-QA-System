@@ -21,10 +21,19 @@ from common.audit import log_audit_event
 from common.config import get_config_dict
 from common.release_contract import filter_release_candidates, industrial_enabled
 from core.exceptions import InfrastructureError
+from retrieval.injection_scan import DOWNWEIGHT, FLAG, QUARANTINE, REFUSE
 
 config = get_config_dict()
 
 logger = logging.getLogger(__name__)
+
+#: 用户可见的"无可用证据"拒答话术。三处拒答分支共用同一个常量：evidence gate 拒答、
+#: answer gate NLI 矛盾拒答、注入扫描拒答。
+EVIDENCE_REFUSAL_RESPONSE = "无法确认相关信息，请补充更多细节或换个方式提问。"
+
+#: 注入扫描判定为整请求拒答时使用的用户可见话术。刻意复用同一个拒答文案，
+#: 不向调用方回送检测信号。
+INJECTION_REFUSAL_RESPONSE = EVIDENCE_REFUSAL_RESPONSE
 
 
 class OnlineRAGPipeline:
@@ -464,6 +473,16 @@ class OnlineRAGPipeline:
                     )
                 ctx.record_timing("cross_encoder_ensemble", (time.time() - t_ce) * 1000)
 
+                # ⑪-b 检索证据注入信号扫描（单卡点，见 _apply_injection_containment）
+                t_is = time.time()
+                with tracer.trace("injection_scan") if tracer else contextlib.nullcontext():
+                    self._apply_injection_containment(ctx)
+                ctx.record_timing("injection_scan", (time.time() - t_is) * 1000)
+
+                if ctx.injection_refused:
+                    ctx.final_response = INJECTION_REFUSAL_RESPONSE
+                    return ctx.final_response
+
                 # GAP-20: 将 CLIP 贡献度从 Rerank 结果传递到 ctx，供 MetricsCollector 采集
                 if ctx.rerank_results:
                     ctx.clip_contribution_ratio = getattr(ctx.rerank_results[0], "_clip_contribution_ratio", 0.0)
@@ -518,7 +537,7 @@ class OnlineRAGPipeline:
                         query=ctx.user_input,
                         business_type=ctx.rewrite_result.business_type if ctx.rewrite_result else "",
                     )
-                    ctx.final_response = "无法确认相关信息，请补充更多细节或换个方式提问。"
+                    ctx.final_response = EVIDENCE_REFUSAL_RESPONSE
                     return ctx.final_response
 
                 # 证据锁定
@@ -584,7 +603,7 @@ class OnlineRAGPipeline:
                     # Gate rejection path returns earlier and never had that problem;
                     # this keeps the two refusals consistent.
                     ctx.evidence_locked_doc_ids = []
-                    ctx.final_response = "无法确认相关信息，请补充更多细节或换个方式提问。"
+                    ctx.final_response = EVIDENCE_REFUSAL_RESPONSE
                     return ctx.final_response
 
                 # ⑯ 输出
@@ -768,6 +787,65 @@ class OnlineRAGPipeline:
 
         active_epoch = config.get("knowledge_version_epoch", "default")
         return build_qdrant_image_filter(ctx.user_role_mask, ctx.user_dept_mask, active_epoch)
+
+    def _apply_injection_containment(self, ctx) -> None:
+        """扫描 rerank 结果中的注入信号，并把处置结果写回 ``ctx``。
+
+        这是注入控制在检索侧唯一的卡点：位于 cross-encoder rerank 之后、
+        evidence gate 之前，因此 evidence 评分、``evidence_locked_doc_ids`` 与
+        ``_format_evidence`` 都只看到本方法留下的文档集合。
+
+        处置是单次请求、非持久化的分级动作：默认配置下单个签名命中只产生
+        审计 flag，不改变检索结果。审计记录只写 ``doc_id``、动作与签名类别名，
+        绝不记录文档原文或命中片段。
+        """
+        from retrieval.injection_scan import InjectionScanPolicy, scan_evidence
+
+        policy = InjectionScanPolicy.from_config(config.get("retrieval", {}).get("injection_scan"))
+        outcome = scan_evidence(ctx.rerank_results, policy=policy)
+
+        ctx.rerank_results = outcome.kept
+        ctx.injection_signatures_hit = sorted(set(outcome.signatures_hit))
+        ctx.injection_scanned = outcome.scanned
+        ctx.injection_quarantined_doc_ids = [doc.doc_id for doc in outcome.removed]
+        ctx.injection_downweighted_doc_ids = [doc.doc_id for doc in outcome.downweighted]
+        ctx.injection_flagged_doc_ids = [doc.doc_id for doc in outcome.flagged]
+        ctx.injection_refused = outcome.refuse
+
+        for doc in outcome.removed:
+            self._log_injection_audit(ctx, doc.doc_id, QUARANTINE)
+        for doc in outcome.downweighted:
+            self._log_injection_audit(ctx, doc.doc_id, DOWNWEIGHT)
+        for doc in outcome.flagged:
+            self._log_injection_audit(ctx, doc.doc_id, FLAG)
+        if outcome.refuse:
+            self._log_injection_audit(ctx, "", REFUSE)
+
+        logger.info(
+            "Injection scan: kept=%d quarantined=%d downweighted=%d flagged=%d signatures=%s",
+            len(outcome.kept),
+            len(outcome.removed),
+            len(outcome.downweighted),
+            len(outcome.flagged),
+            ctx.injection_signatures_hit,
+        )
+
+    def _log_injection_audit(self, ctx, doc_id: str, action: str) -> None:
+        """记录一条注入处置审计事件，只包含安全标识符与固定词表。"""
+        log_audit_event(
+            event_type="retrieval_injection_detected",
+            request_id=ctx.request_id,
+            user_id=ctx.user_id,
+            user_role_mask=ctx.user_role_mask,
+            query=ctx.user_input,
+            business_type=ctx.rewrite_result.business_type if ctx.rewrite_result else "",
+            reject_reason=action,
+            extra={
+                "doc_id": doc_id,
+                "injection_action": action,
+                "signatures": ctx.injection_signatures_hit,
+            },
+        )
 
     def _check_admission(self, ctx) -> tuple[bool, str, str]:
         """KV 准入控制检查 — 返回 (admitted, reason, priority)"""

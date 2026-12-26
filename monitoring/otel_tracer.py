@@ -295,6 +295,28 @@ class MetricsCollector:
         if len(self._histograms[name]) > 1000:
             self._histograms[name] = self._histograms[name][-1000:]
 
+    def record_injection_scan(self, *, scanned: int, flagged: int, downweighted: int, quarantined: int) -> None:
+        """Record one retrieval-side injection scan pass.
+
+        ``scanned`` counts every document that reached the scan, so the three
+        action series plus the clean remainder always sum to
+        ``rag_injection_scan_documents``. ``flagged`` counts only documents
+        whose sole outcome was an audit flag; a quarantined document is not
+        also counted as flagged, so the three actions form a partition.
+        """
+        if scanned < 0 or flagged < 0 or downweighted < 0 or quarantined < 0:
+            raise ValueError("injection scan counters must be non-negative")
+        self.increment("injection.scan.documents", scanned)
+        if flagged:
+            self.increment("injection.scan.action.flagged", flagged)
+        if downweighted:
+            self.increment("injection.scan.action.downweighted", downweighted)
+        if quarantined:
+            self.increment("injection.scan.action.quarantined", quarantined)
+        clean = scanned - flagged - downweighted - quarantined
+        if clean > 0:
+            self.increment("injection.scan.action.clean", clean)
+
     def record_request(self, ctx):
         """
         记录单次请求的指标
@@ -323,6 +345,17 @@ class MetricsCollector:
         # 降级
         if ctx.degraded:
             self.increment("degradation.total")
+
+        # 检索证据注入信号扫描：scanned 由扫描器自己记录，拒答短路清空 kept 时
+        # 仍能准确反映扫描量。
+        scanned = getattr(ctx, "injection_scanned", 0)
+        if scanned:
+            self.record_injection_scan(
+                scanned=scanned,
+                flagged=len(getattr(ctx, "injection_flagged_doc_ids", []) or []),
+                downweighted=len(getattr(ctx, "injection_downweighted_doc_ids", []) or []),
+                quarantined=len(getattr(ctx, "injection_quarantined_doc_ids", []) or []),
+            )
 
         # BLIP 触发统计
         if hasattr(ctx, "blip_triggered") and ctx.blip_triggered:

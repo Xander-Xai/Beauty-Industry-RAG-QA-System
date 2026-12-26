@@ -81,6 +81,15 @@ class RequestContext:
 
     # === Rerank 阶段 ===
     rerank_results: list[RerankResult] = field(default_factory=list)
+
+    # === 检索证据注入信号扫描（retrieval/injection_scan.py） ===
+    # These fields record per-request outcomes, not persistent document labels.
+    injection_signatures_hit: list[str] = field(default_factory=list)
+    injection_scanned: int = 0
+    injection_quarantined_doc_ids: list[str] = field(default_factory=list)
+    injection_downweighted_doc_ids: list[str] = field(default_factory=list)
+    injection_flagged_doc_ids: list[str] = field(default_factory=list)
+    injection_refused: bool = False
     #: Runtime provenance of the CrossEncoder stage for THIS request, written by
     #: ``CrossEncoderEnsemble.rerank``. ``cross_encoder`` means real inference
     #: ran; ``deterministic_fallback`` means it degraded; ``not_run`` means no
