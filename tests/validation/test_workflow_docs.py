@@ -57,11 +57,7 @@ def closeout_section() -> str:
     text = _read(ROOT / "README.md")
     lines = text.splitlines()
     start = next(
-        (
-            index
-            for index, line in enumerate(lines)
-            if line.startswith("## ") and "收尾" in line
-        ),
+        (index for index, line in enumerate(lines) if line.startswith("## ") and "收尾" in line),
         None,
     )
     assert start is not None, "README.md must have a closeout section heading containing '收尾'"
@@ -82,7 +78,9 @@ def assumption_table_rows(section: str) -> list[list[str]]:
         ),
         None,
     )
-    assert header_index is not None, "closeout section must include an assumptions table with evidence/verification columns"
+    assert header_index is not None, (
+        "closeout section must include an assumptions table with evidence/verification columns"
+    )
     rows: list[list[str]] = []
     for line in lines[header_index + 1 :]:
         if not line.startswith("|"):
