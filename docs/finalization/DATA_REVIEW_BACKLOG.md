@@ -174,15 +174,15 @@
 仅元数据修订，相关哈希更新见 `docs/validation/rag-eval-readiness.md` 的说明。
 剩余三个资产（`tests/evaluation/answer_eval_set.jsonl`、
 `offline/finetune_data.json`、
-`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`）由 ticket 02
-处理。以上原始分析保留为当日历史记录。
+`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`）由原 `threadfin` 分支 ticket 02
+处理，并于 2026-12-27 通过 followup #01（`b15660c`）一并整合。以上原始分析保留为当日历史记录。
 
-**2026-12-26 关闭记录（ticket 02 完成）**：全部六个合成评测资产的每条记录/对象
+**2026-12-26 关闭记录（源自原 `threadfin` 分支 ticket 01/02；2026-12-27 合入 `b15660c`）**：全部六个合成评测资产的每条记录/对象
 现已带顶层 `"_data_class": "SYNTHETIC"`，取值来自 `DATA_MANIFEST.json` 的 `class`：
 `tests/evaluation/golden_set.jsonl`、`tests/evaluation/golden_set_expanded.jsonl`、
-`tests/evaluation/sample_golden_set.jsonl`（ticket 01 完成），以及
+`tests/evaluation/sample_golden_set.jsonl`（原 `threadfin` ticket 01），以及
 `tests/evaluation/answer_eval_set.jsonl`、`offline/finetune_data.json` 与
-`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`（ticket 02 完成；
+`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`（原 `threadfin` ticket 02；
 工作表由生成器重新产出）。六个清单条目均改为 `record_marker: "inline:_data_class"`
 并删除 `record_marker_absent_reason`。标注工作表生成器通过
 `benchmarks.provenance.declared_data_class` 从源数据集清单 `class` 派生
