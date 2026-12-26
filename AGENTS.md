@@ -33,3 +33,11 @@
 - Do not promote a synthetic or historical corpus as current regulation. Industrial evidence must match an independently reviewed manifest, exact epoch, content digest, access masks, and applicability date.
 - Industrial profile is fail-closed. Do not re-enable legacy identity fallback, local session fallback, answer caches, unreviewed BLIP injection, or live A/B experiments merely to improve availability. See `docs/industrial-release-contract.md`.
 - Any new production claim requires exact-head CI plus real deployment, model, data, and acceptance evidence. Unmerged branches and historical audits are not current main.
+
+## Agent skills
+
+### Issue tracker
+Local markdown tickets live under `.scratch/<feature>/issues/` next to `.scratch/<feature>/spec.md`; workflow rules and ticket fields are in [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
+
+### Domain docs
+Read [docs/agents/domain.md](docs/agents/domain.md), [GLOSSARY.md](GLOSSARY.md), and [the ADRs](docs/adr/) before changing memory, retrieval, evidence gates or data provenance.

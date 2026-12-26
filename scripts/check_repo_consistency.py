@@ -70,6 +70,10 @@ CANONICAL_DOCS = [
     # The finalization closeout records make evidence-level claims, so they are
     # held to the same guards as the guides.
     *sorted((ROOT / "docs" / "finalization").glob("*.md")),
+    # Agent workflow configuration and decision records are current docs; links
+    # and referenced local paths must stay verifiable like the rest.
+    *sorted((ROOT / "docs" / "agents").glob("*.md")),
+    *sorted((ROOT / "docs" / "adr").glob("*.md")),
     ROOT / "artifacts/benchmarks/README.md",
 ]
 

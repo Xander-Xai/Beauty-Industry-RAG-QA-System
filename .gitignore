@@ -125,3 +125,7 @@ artifacts/corpus/*
 # to a committed file instead of a local artefact. The blank signing template
 # review_decisions_v1.jsonl stays tracked too, so the unsigned template and the
 # signed ledger both remain visible in the diff.
+
+# Matt Pocock skill workflow: spike scratch is deliberately ignored so throwaway
+# investigations never enter the reviewed ticket chain.
+.scratch/spikes/

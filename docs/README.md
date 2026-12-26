@@ -69,6 +69,13 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 
 - [Finalization index](finalization/README.md): [engineering audit](finalization/FINAL_ENGINEERING_AUDIT.md) · [acceptance matrix](finalization/ACCEPTANCE_MATRIX.md) · [evidence manifest](finalization/EVIDENCE_MANIFEST.md) · [reproducible evaluation](finalization/REPRODUCIBLE_EVALUATION.md) · [governance report](finalization/GOVERNANCE_REPORT.md) · [data review backlog](finalization/DATA_REVIEW_BACKLOG.md)
 
+### Engineering workflow
+
+- [Issue tracking configuration](agents/issue-tracker.md): local markdown tickets under `.scratch/<feature>/issues/`.
+- [Domain context](agents/domain.md) · [Glossary](../GLOSSARY.md)
+- [ADR 0001: canonical modular monolith and evidence gates](adr/0001-canonical-modular-monolith-and-evidence-gates.md)
+- [ADR 0002: inline provenance for synthetic evaluation fixtures](adr/0002-synthetic-fixture-inline-provenance.md)
+
 ## Architecture & Evidence Truth
 
 The [architecture baseline](architecture-baseline.md) is the canonical runtime diagram and architecture description. The [evidence map](evidence-map.md) is the canonical capability/evidence classification; validation records are scoped to their named data, model and environment.
