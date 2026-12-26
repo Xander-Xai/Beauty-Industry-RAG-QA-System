@@ -233,3 +233,14 @@ carries the per-sample data needed to re-derive the published metrics without a
 cluster. If a benchmark result should become durable evidence in the raw
 six-file form, promote the specific run directory deliberately and record
 `git_sha` plus the dataset/config hashes alongside it.
+
+## Process failure modes
+
+* Credential presence: `bool("unset")` made `metadata.json` claim every
+  credential was set while `environment.json` said otherwise. Preserve the
+  boolean through `sanitize()`; never stringify then call `bool()` on it.
+* Sanitizer key coverage must include `apiKey`, `api-key`, `authorization`
+  and bare `auth`. Record names only — never values.
+* Test isolation: a self-test using `os.environ.pop()` polluted 18 unrelated
+  tests; use `monkeypatch`. After scripted slice edits, compare collected test
+  names against HEAD (one slice silently removed 5 tests).
