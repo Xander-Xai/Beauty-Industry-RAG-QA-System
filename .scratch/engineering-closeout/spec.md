@@ -51,13 +51,17 @@ The repository already has a tested modular-monolith RAG path, a frozen Real Cor
 
 ## Acceptance Criteria
 
-- [ ] `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, `GLOSSARY.md`, two ADRs and the closeout spec/tickets exist and pass guards.
-- [ ] All six synthetic assets carry top-level `"_data_class": "SYNTHETIC"` in every record; `DATA_MANIFEST.json` declares `inline:_data_class` and no `record_marker_absent_reason` for those six.
-- [ ] `scripts/check_public_repository_boundary.py` passes on the committed tree and rejects a missing marker in the inline case.
-- [ ] The annotation workpackage generator derives the marker from the source dataset's manifest class and does not label an unclassified source synthetic; committed workpackage matches regeneration.
-- [ ] Golden-set pinned SHA is updated consistently in `tests/validation/test_golden_set_evidence_docs.py`, `docs/validation/rag-eval-readiness.md` and regenerated `HUMAN_ANNOTATION_BACKLOG.md`; total remains 301 with `0/301` valid and validator exit 1.
-- [ ] `DATA_PROVENANCE.md`, the backlog and fixture-specific notes state that record-level inline markers are closed while field-level projection limits remain.
-- [ ] Root README includes the one-sentence demo, assumptions table with evidence levels, and non-goals, checked by a test.
-- [ ] Verification record lists exact commands/outcomes from the final tree, including full pytest and the ruff environment mismatch; no fabricated results.
-- [ ] Fresh-context code review covers Standards and Spec axes; findings are either fixed or recorded with justification.
-- [ ] No forbidden career/private-content or fabricated-authority findings in the boundary guard.
+- [x] `docs/agents/issue-tracker.md`, `docs/agents/domain.md`, `GLOSSARY.md`, two ADRs and the closeout spec/tickets exist and pass guards.
+- [x] All six synthetic assets carry top-level `"_data_class": "SYNTHETIC"` in every record; `DATA_MANIFEST.json` declares `inline:_data_class` and no `record_marker_absent_reason` for those six.
+- [x] `scripts/check_public_repository_boundary.py` passes on the committed tree and rejects a missing marker in the inline case.
+- [x] The annotation workpackage generator derives the marker from the source dataset's manifest class and does not label an unclassified source synthetic; committed workpackage matches regeneration.
+- [x] Golden-set pinned SHA is updated consistently in `tests/validation/test_golden_set_evidence_docs.py`, `docs/validation/rag-eval-readiness.md` and regenerated `HUMAN_ANNOTATION_BACKLOG.md`; total remains 301 with `0/301` valid and validator exit 1.
+- [x] `DATA_PROVENANCE.md`, the backlog and fixture-specific notes state that record-level inline markers are closed while field-level projection limits remain.
+- [x] Root README includes the one-sentence demo, assumptions table with evidence levels, and non-goals, checked by a test.
+- [x] Verification record lists exact commands/outcomes from the final tree, including full pytest and the ruff environment mismatch; no fabricated results.
+- [x] Fresh-context code review covers Standards and Spec axes; findings are either fixed or recorded with justification.
+- [x] No forbidden career/private-content or fabricated-authority findings in the boundary guard.
+
+## Closing record
+
+- 2026-12-26: [verification.md](verification.md), [code-review.md](code-review.md), [retrospective.md](retrospective.md).

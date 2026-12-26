@@ -91,4 +91,4 @@ No blocker or should-fix findings were found.
 
 - Note 1 fixed: `GLOSSARY.md` is now in `CANONICAL_DOCS` in `scripts/check_repo_consistency.py`.
 - Note 2 fixed: ADR 0002 now frames the `none` marker as decision-time state and separates field-presence checking (boundary guard) from class-value checking (fixture test); the golden-set manifest evidence sentence now says field-level text marker.
-- Note 3 remains open for Step 7: write the final verification record and close spec acceptance criteria from the final tree.
+- Note 3 closed by `verification.md` (Step 7): final verification record written from the final code tree and spec acceptance criteria closed.
