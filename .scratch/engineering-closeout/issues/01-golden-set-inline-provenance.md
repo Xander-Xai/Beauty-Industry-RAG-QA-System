@@ -1,6 +1,6 @@
 # 01 — golden-set fixtures inline provenance
 
-**Status:** ready-for-agent
+**Status:** done
 **Blocked by:** none
 **Parent:** `.scratch/engineering-closeout/spec.md`
 
@@ -30,12 +30,12 @@ Add or extend a focused test module (for example `tests/evaluation/test_fixture_
 
 ## Acceptance criteria
 
-- [ ] Each of the three golden-set family files keeps its row count/order and all pre-existing field values; every record gains top-level `_data_class: "SYNTHETIC"`.
-- [ ] `DATA_MANIFEST.json` declares `record_marker: "inline:_data_class"` and no `record_marker_absent_reason` for the three assets.
-- [ ] Golden-set SHA pins in test, `rag-eval-readiness.md` and regenerated annotation backlog all match the new file hash.
-- [ ] Golden-set contract remains `0/301` valid with validator exit 1; no contract/threshold code changed.
-- [ ] Backlog has a dated execution note; original §1.4 analysis remains readable.
-- [ ] New test fails before implementation and passes after; boundary and consistency guards pass.
+- [x] Each of the three golden-set family files keeps its row count/order and all pre-existing field values; every record gains top-level `_data_class: "SYNTHETIC"`.
+- [x] `DATA_MANIFEST.json` declares `record_marker: "inline:_data_class"` and no `record_marker_absent_reason` for the three assets.
+- [x] Golden-set SHA pins in test, `rag-eval-readiness.md` and regenerated annotation backlog all match the new file hash.
+- [x] Golden-set contract remains `0/301` valid with validator exit 1; no contract/threshold code changed.
+- [x] Backlog has a dated execution note; original §1.4 analysis remains readable.
+- [x] New test fails before implementation and passes after; boundary and consistency guards pass.
 
 ## Verification
 
@@ -50,3 +50,5 @@ Add or extend a focused test module (for example `tests/evaluation/test_fixture_
 ## Status history
 
 - 2026-12-26 — created as ready-for-agent; no blockers.
+- 2026-12-26 — moved to in-progress; adding failing inline-provenance test first.
+- 2026-12-26 — done. Red: new test failed 6 cases (manifest `record_marker: none`, missing `_data_class`). Green: new test 6 passed; targeted suite 63 passed (1 warning); validator exit 1 with valid 0/invalid 301; boundary and consistency guards passed; backlog regenerated.

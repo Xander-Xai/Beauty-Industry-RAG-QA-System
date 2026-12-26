@@ -40,8 +40,11 @@ and recorded annotation provenance (`annotator` / `method` / `annotated_at` /
 `review_status` is not `REVIEWED` is `INVALID` — an unreviewed label, including an
 LLM proposal, cannot be scored.
 
-Measured against the dataset at `6d2576e` (SHA-256
-`36cdaf4452a573eb77856c7c406ac091898f9895c2d7b5cd034348f2c4aac7df`):
+Measured against the dataset at the 2026-12-26 metadata-only revision (SHA-256
+`4b3b0f488430377b05df94e323a8dcb2599174d5f6033607e7a22be8a00e75b9`):
+this revision added top-level `_data_class` to each record only; the old hash
+`36cdaf44…c7df` is kept here as historical. Fields, row count and the 0/301
+contract result are unchanged, and no retrieval metric was re-measured.
 
 | Contract field | Coverage |
 |---|---|
@@ -55,7 +58,7 @@ Measured against the dataset at `6d2576e` (SHA-256
 | **contract-valid rows** | **0 / 301** |
 
 The validator is fail-closed. Measured on the committed dataset
-(`sha256 36cdaf4452a573eb77856c7c406ac091898f9895c2d7b5cd034348f2c4aac7df`,
+(`sha256 4b3b0f488430377b05df94e323a8dcb2599174d5f6033607e7a22be8a00e75b9`,
 301 rows, 0 contract-valid, **exit 1**):
 
 ```text

@@ -93,8 +93,7 @@
       "marker": "sidecar:tests/evaluation/DATA_PROVENANCE.md",
       "purpose": "retrieval and RAGAS evaluation fixture (301 rows)",
       "carries_real_regulatory_claims": false,
-      "record_marker": "none",
-      "record_marker_absent_reason": "Highest-value file and highest blast radius. Its sha256 is pinned in tests/validation/test_golden_set_evidence_docs.py and recorded in docs/validation/rag-eval-readiness.md as a measured 0/301 contract result; sample_id is derived from the line index; _sample_hash hashes the sorted contexts. A per-record field is therefore a dataset version change, not a metadata addition. Deliberately deferred and tracked; see DATA_REVIEW_BACKLOG.md section 1.3.",
+      "record_marker": "inline:_data_class",
       "regulatory_shaped_fields": [
         "question",
         "contexts[]",
@@ -109,8 +108,7 @@
       "marker": "sidecar:tests/evaluation/DATA_PROVENANCE.md",
       "purpose": "paraphrase-expanded variant of the golden set",
       "carries_real_regulatory_claims": false,
-      "record_marker": "none",
-      "record_marker_absent_reason": "Same shape and same reason as golden_set.jsonl. No consumer reads this file at all, which lowers the forwarding risk but does not remove it: it is still published raw JSONL. Tracked as open work; see DATA_REVIEW_BACKLOG.md section 1.3.",
+      "record_marker": "inline:_data_class",
       "regulatory_shaped_fields": [
         "question",
         "contexts[]",
@@ -158,8 +156,7 @@
       "marker": "sidecar:tests/evaluation/DATA_PROVENANCE.md",
       "purpose": "minimal sample subset for smoke runs",
       "carries_real_regulatory_claims": false,
-      "record_marker": "none",
-      "record_marker_absent_reason": "5-row subset of golden_set.jsonl, read only by tests/evaluation/test_ragas_eval.py against a mocked evaluator. Deferred with its parent so the smoke subset never diverges from the dataset it samples. Tracked as open work; see DATA_REVIEW_BACKLOG.md section 1.3.",
+      "record_marker": "inline:_data_class",
       "regulatory_shaped_fields": [
         "question",
         "contexts[]",

@@ -165,6 +165,19 @@
 无法解决这个问题；要解决只能改写文本本身，而那会改变被测信号。本轮不制造这种
 不可信数据。
 
+**2026-12-26 执行记录**：三个黄金集家族文件
+（`tests/evaluation/golden_set.jsonl`、`tests/evaluation/golden_set_expanded.jsonl`、
+`tests/evaluation/sample_golden_set.jsonl`）的每条记录现已带顶层
+`"_data_class": "SYNTHETIC"`，取值来自 `DATA_MANIFEST.json` 的 `class`；对应清单
+条目改为 `record_marker: "inline:_data_class"` 并删除
+`record_marker_absent_reason`。既有字段值、行数与顺序均未改变。这是 2026-12-26 的
+仅元数据修订，相关哈希更新见 `docs/validation/rag-eval-readiness.md` 的说明。
+剩余三个资产（`tests/evaluation/answer_eval_set.jsonl`、
+`offline/finetune_data.json`、
+`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`）由 ticket 02
+（`.scratch/engineering-closeout/issues/02-generated-and-supplementary-fixture-provenance.md`）
+处理。以上原始分析保留为当日历史记录。
+
 ### 1.5 本轮未处置的原始理由（保留）
 
 `offline/finetune_data.json`、`tests/evaluation/golden_set*.jsonl`、

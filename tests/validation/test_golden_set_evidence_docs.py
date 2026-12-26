@@ -69,7 +69,7 @@ def measurement() -> dict[str, str | int]:
 def test_committed_dataset_is_still_the_one_that_was_measured(measurement):
     """If the dataset changes, this fails and asks for a doc refresh."""
     assert measurement["total"] == 301
-    assert measurement["sha256"] == "36cdaf4452a573eb77856c7c406ac091898f9895c2d7b5cd034348f2c4aac7df"
+    assert measurement["sha256"] == "4b3b0f488430377b05df94e323a8dcb2599174d5f6033607e7a22be8a00e75b9"
 
 
 def test_contract_result_is_still_zero_of_301(measurement):
