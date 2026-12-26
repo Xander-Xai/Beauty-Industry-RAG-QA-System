@@ -35,7 +35,7 @@ Checks executed for this snapshot:
 | `Pillow>=13.0.0` dependency floor and Python-runtime alignment guard | `REPO_VERIFIED` | `EXECUTED` | `requirements.txt` line 43 and `scripts/check_repo_consistency.py` `MINIMUM_SECURITY_FLOORS` / `check_runtime_python_is_audited` inspected |
 | `CVE-2026-137940` (`ImageMath`) repository reachability search | `REPO_VERIFIED` | `EXECUTED` | Search commands and raw output recorded below; no `ImageMath` call found in application code |
 | Open PR and Issue triage | `PENDING` | `NOT EXECUTED` | Snapshot only; no merge, close, approval or history action was performed |
-| Core tests and offline evidence recomputation | `PENDING` | `NOT RUN` | Reserved for ticket #03; see the receipt section below |
+| Core tests and offline evidence recomputation | `REPO_VERIFIED` | `PASS` | Ticket #03 receipt below; BM25 evidence arithmetic recomputed, real retrieval not re-executed |
 | Production deployment evidence | `PENDING` | `NOT EXECUTED` | No deployment-specific artifact in this repository |
 
 ## GitHub state on `origin/main` (`4598a24`)
@@ -155,14 +155,86 @@ snapshot performs no close or history action.
 
 ## 核心测试与离线证据复算回执
 
-> 本节为票据 #03 预留回填位置。当前会话未执行完整确定性测试套件，也未重算
-> Real Corpus V1 离线证据包；在此之前以下项目保持未执行状态，不产生证据。
+> 本节为票据 #03 的实跑回填。检查日期：2026-12-27；未执行项统一标注为 `NOT RUN`（证据等级保持 `PENDING`），不产生证据；未修改任何测试断言、阈值或安全门禁。
+
+### 精确环境版本
+
+| Tool / asset | Observed value |
+|---|---|
+| `python3 --version` | `Python 3.10.12`（注意：仓库 CI / 镜像声明为 Python 3.11，本次为当前环境实测） |
+| `pytest --version` | `pytest 8.4.2` |
+| `node --version` | `v20.20.2` |
+| `npm --version` | `10.8.2` |
+| `ruff --version` | `ruff 0.4.0` |
+| Docker CLI | `Docker version 29.5.2, build 79eb04c`；`docker ps` 退出码 `1`，daemon 不可用 |
+| GPU | `nvidia-smi -L` 可见 `NVIDIA GeForce RTX 5060 Ti`；`vllm` 未安装（`False`），`torch`/`sentence_transformers` 可导入 |
+| `frontend/node_modules` | 不存在 |
+| 真实模型权重 | `./models/Qwen3-14B-Instruct`、`./models/Qwen3-4B-Instruct`、`./models/bge-base-zh-v1.5`、`./models/clip-vit-base-patch16`、`./models/cross-encoder-*`、`./models/nli-deberta` 均不存在；Hugging Face 缓存仅约 `112K`，无真实 BGE/CLIP/CrossEncoder/vLLM 权重 |
+
+### 实跑命令与结果
 
 | Receipt item | Evidence level | Run outcome | Status |
 |---|---|---|---|
-| 核心确定性测试套件复跑 | `PENDING` | `NOT RUN` | 待票据 #03 回填 |
-| Real Corpus V1 BM25 离线证据复算 | `PENDING` | `NOT RUN` | 待票据 #03 回填；已有 `LOCAL_REAL_VALIDATION` 记录不替代本次复算 |
+| Real Corpus V1 BM25 离线证据复算（`python3 scripts/validation/verify_benchmark_evidence.py`） | `LOCAL_REAL_VALIDATION`（既有结果）/ `REPO_VERIFIED`（复算校验） | `PASS` | 退出码 `0`；27 samples；4 组运行全部 12 项发布指标复算一致；仅验证算术与逐样本证据一致，未重跑真实检索 |
+| 核心确定性 pytest 子集（9 个测试模块） | `REPO_VERIFIED` | `PASS` | 退出码 `0`；`869 passed, 0 skipped, 0 failed`（1 warning，33.47s） |
+| 全量 pytest 套件 | `PENDING` | `NOT RUN` | 本次仅运行票据 #03 指定的 9 个模块，未跑全量套件 |
 | 部署与运行时验收证据 | `PENDING` | `NOT EXECUTED` | 无仓库内真实部署证据；继续 `PENDING` |
+
+BM25 复算原始关键输出：
+
+```text
+manifest      : docs/validation/evidence/real-v1-approved-bm25-evidence.json
+per-sample    : docs/validation/evidence/real-v1-approved-bm25-per-sample.jsonl (27 samples)
+dataset sha256: 9621d150996f9144d7d4b8af486ec5f4cccfbf29dc3a31599b82c328349159d1
+git sha       : c8e49e2db6383fd23c09a78c4408c1e9cbcd1166
+ES version    : 8.11.0
+
+--- ab_ik_smart  (run_id 20261019T190404Z-71e0863e)
+    OK: all 12 published metrics reproduced from the committed evidence
+        {"hit_rate_at_1": 0.296296, "hit_rate_at_10": 0.962963, "hit_rate_at_3": 0.481481, "hit_rate_at_5": 0.851852, "mrr_at_10": 0.462037, "ndcg_at_10": 0.575284, "recall_at_1": 0.259259, "recall_at_10": 0.962963, "recall_at_3": 0.462963, "recall_at_5": 0.851852}
+--- ab_smartcn  (run_id 20261019T190332Z-c5140f03)
+    OK: all 12 published metrics reproduced from the committed evidence
+        {"hit_rate_at_1": 0.296296, "hit_rate_at_10": 0.925926, "hit_rate_at_3": 0.555556, "hit_rate_at_5": 0.814815, "mrr_at_10": 0.467372, "ndcg_at_10": 0.57705, "recall_at_1": 0.259259, "recall_at_10": 0.925926, "recall_at_3": 0.555556, "recall_at_5": 0.814815}
+--- ab_standard  (run_id 20261019T190300Z-65d7f93c)
+    OK: all 12 published metrics reproduced from the committed evidence
+        {"hit_rate_at_1": 0.333333, "hit_rate_at_10": 0.703704, "hit_rate_at_3": 0.407407, "hit_rate_at_5": 0.518519, "mrr_at_10": 0.408789, "ndcg_at_10": 0.469825, "recall_at_1": 0.296296, "recall_at_10": 0.703704, "recall_at_3": 0.407407, "recall_at_5": 0.518519}
+--- approved_standard  (run_id 20261019T190215Z-b679c73e)
+    OK: all 12 published metrics reproduced from the committed evidence
+        {"hit_rate_at_1": 0.333333, "hit_rate_at_10": 0.703704, "hit_rate_at_3": 0.407407, "hit_rate_at_5": 0.518519, "mrr_at_10": 0.408789, "ndcg_at_10": 0.469825, "recall_at_1": 0.296296, "recall_at_10": 0.703704, "recall_at_3": 0.407407, "recall_at_5": 0.518519}
+
+All published metrics reproduced from committed evidence.
+EXIT_CODE=0
+```
+
+pytest 原始关键输出：
+
+```text
+869 passed, 1 warning in 33.47s
+EXIT_CODE=0
+```
+
+### 未执行项（`NOT RUN` / `PENDING`）
+
+- 全量 pytest 套件：`NOT RUN`（只运行票据指定的 9 个模块）。
+- `ruff` 完整静态检查：`NOT RUN`（`ruff 0.4.0` 已安装，但本次未执行全仓 lint）。
+- `frontend` 依赖安装与构建（`npm ci` / `npm run build`）：`NOT RUN`（`frontend/node_modules` 缺失；仅确认 node/npm 可用）。
+- Dense / Hybrid 检索、真实 BGE/CLIP/CrossEncoder 权重烟测：`NOT RUN`，证据等级 `PENDING`（权重资产缺失）。
+- RAGAS 真实评测：`NOT RUN`，证据等级 `PENDING`。
+- vLLM 4B/14B 真实 GPU 拓扑：`NOT RUN`，证据等级 `PENDING`（GPU 可见但权重与 `vllm` 缺失）。
+- Docker 真实栈（Elasticsearch/Qdrant/Redis/MinIO）：`NOT RUN`，证据等级 `PENDING`（Docker daemon 不可用）。
+- Kubernetes 真实集群验收：`NOT RUN`，证据等级 `PENDING`。
+- 真实浏览器端到端烟测：`NOT RUN`，证据等级 `PENDING`。
+- 生产部署验收：`NOT RUN`，证据等级 `PENDING`。
+
+### 一键复跑命令
+
+```bash
+python3 --version && pytest --version && node --version && npm --version && ruff --version
+python3 scripts/validation/verify_benchmark_evidence.py
+pytest tests/test_architecture_contract.py tests/test_bitmask_rbac.py tests/test_context_memory_cache_scope.py tests/test_demo_corpus_rbac_consistency.py tests/validation/test_benchmark_evidence_package.py tests/test_pipeline_ordering.py tests/test_industrial_release_contract.py tests/test_check_repo_consistency.py tests/test_check_public_repository_boundary.py -q
+python3 scripts/check_repo_consistency.py
+python3 scripts/check_public_repository_boundary.py
+```
 
 ## Guards and boundaries
 
