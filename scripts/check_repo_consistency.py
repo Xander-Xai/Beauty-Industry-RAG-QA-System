@@ -70,6 +70,10 @@ CANONICAL_DOCS = [
     # The finalization closeout records make evidence-level claims, so they are
     # held to the same guards as the guides.
     *sorted((ROOT / "docs" / "finalization").glob("*.md")),
+    # Agent guidance and ADR records are current canonical docs; glob them so
+    # new files cannot escape the consistency guard.
+    *sorted((ROOT / "docs" / "agents").glob("*.md")),
+    *sorted((ROOT / "docs" / "adr").glob("*.md")),
     ROOT / "artifacts/benchmarks/README.md",
 ]
 

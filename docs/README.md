@@ -43,6 +43,12 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [Open-source hardcoding audit](open-source-hardcoding-audit.md) · [Repository drift audit](repository-drift-report.md) · [Canonical runtime audit](final-canonical-runtime-audit.md)
 - [Agent V1 acceptance scope](agent-v1-acceptance.md): implementation/evidence scope, not a production acceptance report.
 
+### Agent guidance and decisions
+
+- [Glossary](../GLOSSARY.md)
+- [Issue tracker convention](agents/issue-tracker.md) · [Domain reading order](agents/domain.md)
+- [ADR 0001: Dual-track closeout boundary](adr/0001-dual-track-closeout-boundary.md)
+
 ### Evaluation
 
 - [RAGAS evaluation guide](ragas-evaluation-guide.md) · [Benchmark data quality](benchmark-data-quality.md)
