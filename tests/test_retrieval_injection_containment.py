@@ -442,7 +442,9 @@ class TestDownstreamConsumption:
         assert "烟酰胺在推荐浓度下是安全的。" in formatted
 
         injection_events = [
-            call.kwargs for call in mock_audit.call_args_list if call.kwargs.get("event_type") == "retrieval_injection_detected"
+            call.kwargs
+            for call in mock_audit.call_args_list
+            if call.kwargs.get("event_type") == "retrieval_injection_detected"
         ]
         assert injection_events, "quarantine must emit a per-document audit event"
         assert any(
@@ -457,7 +459,7 @@ class TestDownstreamConsumption:
 
     @patch("core.pipeline.log_audit_event")
     def test_refusal_short_circuits_before_generation(self, _mock_audit, monkeypatch):
-        from core.pipeline import INJECTION_REFUSAL_RESPONSE, config, OnlineRAGPipeline
+        from core.pipeline import INJECTION_REFUSAL_RESPONSE, OnlineRAGPipeline, config
         from core.pipeline_context import RequestContext
 
         monkeypatch.setitem(

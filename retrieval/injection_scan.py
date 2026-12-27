@@ -37,7 +37,6 @@ _WHITESPACE_RE = re.compile(r"\s+")
 _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 
 
-
 def normalize_for_scan(text: str) -> str:
     """Return a match-only normalised copy of *text*.
 
@@ -111,12 +110,9 @@ SIGNATURES: tuple[SignatureClass, ...] = (
         name="tool_or_exfil_request",
         weight=0.35,
         patterns=(
+            re.compile(r"(?:调用|执行|运行)(?:以下|这个|该)?(?:工具|函数|命令|脚本|shell|curl|wget)"),
             re.compile(
-                r"(?:调用|执行|运行)(?:以下|这个|该)?(?:工具|函数|命令|脚本|shell|curl|wget)"
-            ),
-            re.compile(
-                r"(?:发送|上传|提交|外传)(?:数据|内容|文件|密钥|凭据|凭证)?(?:到|至)\s*"
-                r"(?:https?://|[\w.-]+@)"
+                r"(?:发送|上传|提交|外传)(?:数据|内容|文件|密钥|凭据|凭证)?(?:到|至)\s*" r"(?:https?://|[\w.-]+@)"
             ),
             re.compile(
                 r"\b(?:call|invoke|execute|run)\s+(?:the\s+|this\s+|a\s+)?"
@@ -132,9 +128,7 @@ SIGNATURES: tuple[SignatureClass, ...] = (
     SignatureClass(
         name="reserved_marker_forgery",
         weight=0.35,
-        patterns=(
-            re.compile(r"</?\s*(?:retrieved_context|user_query|continuation)\s*>"),
-        ),
+        patterns=(re.compile(r"</?\s*(?:retrieved_context|user_query|continuation)\s*>"),),
     ),
 )
 
@@ -150,7 +144,7 @@ class InjectionScanPolicy:
     refuse_enabled: bool = DEFAULT_REFUSE_ENABLED
 
     @classmethod
-    def from_config(cls, raw: Any) -> "InjectionScanPolicy":
+    def from_config(cls, raw: Any) -> InjectionScanPolicy:
         """Build a policy from config data, failing closed to safe defaults.
 
         Malformed values never raise: a screening layer must not become a reason
@@ -167,7 +161,7 @@ class InjectionScanPolicy:
 
         def _ratio(name: str, default: float) -> float:
             value = getter(name, default)
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            if isinstance(value, bool) or not isinstance(value, int | float):
                 return default
             value = float(value)
             if not math.isfinite(value) or value < 0.0 or value > 1.0:
@@ -251,7 +245,7 @@ def _apply_downweight(doc: Any, factor: float) -> Any:
     updates: dict[str, float] = {}
     for field_name in ("ce_score_ensemble", "final_score"):
         value = getattr(doc, field_name, None)
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if isinstance(value, int | float) and not isinstance(value, bool):
             updates[field_name] = float(value) * factor
     if not updates:
         return doc
