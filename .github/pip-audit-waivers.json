@@ -1,0 +1,34 @@
+[
+  {
+    "id": "CVE-2026-137940",
+    "package": "pillow",
+    "version": "13.0.0",
+    "expires_on": "2027-01-10",
+    "reason": "Pillow 13.0.0 is still the latest PyPI release and has no fix for CVE-2026-137940 (ImageMath INT32_MIN / -1 overflow). Application source does not reference ImageMath; the waiver is time-bounded and fails closed after expiry or if ImageMath appears in the scanned paths.",
+    "forbidden_symbol": "ImageMath",
+    "scan_paths": [
+      "app.py",
+      "run_offline.py",
+      "offline",
+      "models",
+      "api",
+      "core",
+      "retrieval",
+      "router",
+      "cache",
+      "common",
+      "auth",
+      "benchmarks",
+      "docs/demo",
+      "run_services.py",
+      "admission",
+      "dags",
+      "api-gateway",
+      "cache-service",
+      "generation-service",
+      "monitoring-service",
+      "retrieval-service",
+      "rewrite-service"
+    ]
+  }
+]
