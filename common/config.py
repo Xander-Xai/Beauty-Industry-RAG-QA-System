@@ -317,11 +317,28 @@ class EvidenceGateConfig:
 
 
 @dataclass(frozen=True)
+class InjectionScanConfig:
+    """Retrieval-side injection signature scan policy (retrieval/injection_scan.py).
+
+    Field meanings mirror ``retrieval.injection_scan.InjectionScanPolicy`` so
+    ``config.json``'s ``retrieval.injection_scan`` flows through the unified
+    dataclass parsing path. Both sides must keep the same defaults.
+    """
+
+    downweight_threshold: float = 0.50
+    quarantine_threshold: float = 0.75
+    refuse_threshold: float = 0.90
+    downweight_factor: float = 0.25
+    refuse_enabled: bool = False
+
+
+@dataclass(frozen=True)
 class RetrievalConfig:
     parallel_paths: dict[str, ParallelPathConfig] = field(default_factory=dict)
     rrf: RrfConfig = field(default_factory=RrfConfig)
     cross_encoder: CrossEncoderRetrievalConfig = field(default_factory=CrossEncoderRetrievalConfig)
     evidence_gate: EvidenceGateConfig = field(default_factory=EvidenceGateConfig)
+    injection_scan: InjectionScanConfig = field(default_factory=InjectionScanConfig)
 
 
 @dataclass(frozen=True)
@@ -616,6 +633,11 @@ def _parse_config_dict(raw: dict) -> AppConfig:
         if t:
             eg_data["thresholds"] = _parse_dict(EvidenceGateThresholds, t)
         retrieval_data["evidence_gate"] = _parse_dict(EvidenceGateConfig, eg_data)
+
+    # Handle injection_scan
+    is_raw = retrieval_data.get("injection_scan", {})
+    if isinstance(is_raw, dict):
+        retrieval_data["injection_scan"] = _parse_dict(InjectionScanConfig, is_raw)
 
     # Handle model_routing.tiers (dict[str, ModelTierConfig])
     mr_data = raw.get("model_routing", {})
