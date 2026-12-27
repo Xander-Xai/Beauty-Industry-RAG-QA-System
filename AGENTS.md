@@ -71,3 +71,18 @@ Keep this `AGENTS.md` section as the canonical instruction for coding agents. Pu
 For this repository, never publish proprietary formulas or formulation records, non-public ingredient/product/quality dossiers, supplier/customer information, internal regulatory assessments, scanned business documents, OCR extracts, embeddings or indexes derived from restricted source material, or licensed regulatory content without redistribution rights. Public legal/regulatory sources must retain source URL, version/date, applicability context, and license/redistribution basis. Synthetic corpus examples must be labelled synthetic and must not be represented as real enterprise knowledge.
 
 For this repository, run `python scripts/check_public_repository_boundary.py` and `python -m pytest tests/test_check_public_repository_boundary.py -q` as part of the publication gate. The working-tree guard complements, but does not replace, manual review of PR metadata and generated artifacts.
+
+## Agent skills
+- Issue/spec tracker conventions: see [`docs/agents/issue-tracker.md`](docs/agents/issue-tracker.md) (Local markdown tracker under `.scratch/`).
+- Domain vocabulary and architecture decisions: see [`docs/agents/domain.md`](docs/agents/domain.md) (read `GLOSSARY.md`, `docs/architecture-baseline.md`, `docs/evidence-map.md`, and `docs/adr/` before planning or editing).
+
+## 流程硬门禁与异常处理规则
+- 变更回流：实现中发现 spec/ADR/数据模型有误，禁止直接改代码跳过；先提出变更点，经确认并回写 spec/ADR 及受影响票后，再改代码。
+- TDD 防作弊：先展示失败测试输出，红灯确认后先 `git add tests/` 暂存；绿灯写完 `git diff tests/` 必须为空。未经批准禁止修改或削弱测试断言、禁止硬编码绕过真实逻辑。
+- 3 次熔断：同一错误连续修复 3 轮未通过，停机汇报已试方案、根因判断、需拍板的选项。
+- Spike 隔离：假设验证脚本放 `.scratch/spikes/`（已写入 `.gitignore`），不走 TDD、不污染正式代码，只回写实测结论。
+- 独立评审：code-review 用全新无历史上下文，仅对照 `git diff` 与 spec / AGENTS.md 核验，Standards 与 Spec 双轴分开报。
+- 逃生舱：改动少于 3 个文件且不改接口/数据模型的 bugfix，直接复现测试→修复→全量测试，不走完整流程。
+- 开发期安全：只用脱敏 Fixture 与受限测试 Key，禁止打印环境变量、接触生产数据。
+- 单票封顶：单票超约 45 分钟或上下文压缩两次未收尾，停工拆票。
+- 教练规矩：每次开工先读配置/spec/票状态再汇报下一步，不凭聊天记忆猜进度；一次只推进一张票，扩 scope 前确认；汇报完成必须附证据，没证据写 `NOT_RUN`。

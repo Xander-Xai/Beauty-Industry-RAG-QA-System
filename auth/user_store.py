@@ -64,19 +64,32 @@ class User:
 class UserStore:
     """SQLite-backed user store for RBAC."""
 
+    SQLITE_BUSY_TIMEOUT_SECONDS = 30
+
     def __init__(self, db_path: str = None):
         if db_path is None:
-            db_path = os.environ.get("DATABASE_URL", "sqlite:///./data/users.db")
+            db_url = os.environ.get("DATABASE_URL", "sqlite:///./data/users.db")
+            if not db_url.startswith("sqlite:///"):
+                raise RuntimeError("UserStore supports SQLite only; configure the identity provider explicitly")
             # Strip sqlite:/// prefix
-            if db_path.startswith("sqlite:///"):
-                db_path = db_path[len("sqlite:///") :]
+            db_path = db_url[len("sqlite:///") :]
         self.db_path = db_path
         os.makedirs(os.path.dirname(db_path) if os.path.dirname(db_path) else ".", exist_ok=True)
         self._init_db()
 
+    def _connect(self) -> sqlite3.Connection:
+        """Open a local SQLite connection with consistent transaction pragmas."""
+        conn = sqlite3.connect(self.db_path, timeout=self.SQLITE_BUSY_TIMEOUT_SECONDS)
+        conn.execute(f"PRAGMA busy_timeout={self.SQLITE_BUSY_TIMEOUT_SECONDS * 1000}")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("PRAGMA synchronous=FULL")
+        return conn
+
     def _init_db(self):
         """Create tables if they don't exist."""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
+            # WAL improves local reader/writer concurrency; it is not a multi-host solution.
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS users (
                     user_id TEXT PRIMARY KEY,
@@ -106,6 +119,26 @@ class UserStore:
                 )
             """)
             conn.commit()
+        if self.db_path != ":memory:" and os.path.exists(self.db_path):
+            os.chmod(self.db_path, 0o600)
+
+    @staticmethod
+    def _validate_permission_names(role_names: list[str], dept_names: list[str]) -> tuple[int, int]:
+        unknown_roles = sorted(set(role_names) - ROLES.keys())
+        unknown_departments = sorted(set(dept_names) - DEPARTMENTS.keys())
+        if unknown_roles:
+            raise ValueError(f"unknown role(s): {', '.join(unknown_roles)}")
+        if unknown_departments:
+            raise ValueError(f"unknown department(s): {', '.join(unknown_departments)}")
+        if len(set(role_names)) != len(role_names) or len(set(dept_names)) != len(dept_names):
+            raise ValueError("duplicate role or department names are not allowed")
+        role_mask = 0
+        for role in role_names:
+            role_mask |= ROLES[role]
+        dept_mask = 0
+        for department in dept_names:
+            dept_mask |= DEPARTMENTS[department]
+        return role_mask, dept_mask
 
     def _hash_password(self, password: str, salt: str = None) -> str:
         """Hash password: bcrypt (preferred) or SHA-256 fallback.
@@ -151,16 +184,13 @@ class UserStore:
         dept_names: list[str] = None,
     ) -> User:
         """Create a new user."""
-        role_mask = 0
-        for r in role_names or []:
-            role_mask |= ROLES.get(r, 0)
-        dept_mask = 0
-        for d in dept_names or []:
-            dept_mask |= DEPARTMENTS.get(d, 0)
+        role_names = role_names or []
+        dept_names = dept_names or []
+        role_mask, dept_mask = self._validate_permission_names(role_names, dept_names)
 
         password_hash = self._hash_password(password)
 
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute(
                 "INSERT INTO users (user_id, username, password_hash, display_name, role_mask, dept_mask) VALUES (?, ?, ?, ?, ?, ?)",
                 (user_id, username, password_hash, display_name, role_mask, dept_mask),
@@ -183,7 +213,7 @@ class UserStore:
 
     def authenticate(self, username: str, password: str) -> User | None:
         """Authenticate user by username/password. Returns User or None."""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute("SELECT * FROM users WHERE username = ? AND is_active = 1", (username,)).fetchone()
             if not row:
@@ -218,7 +248,7 @@ class UserStore:
 
     def get_user(self, user_id: str) -> User | None:
         """Get user by ID."""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
             if not row:
@@ -242,23 +272,22 @@ class UserStore:
 
     def list_users(self) -> list[User]:
         """List all users."""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute("SELECT user_id FROM users ORDER BY created_at").fetchall()
             return [self.get_user(r["user_id"]) for r in rows]
 
     def update_user_roles(self, user_id: str, role_names: list[str], dept_names: list[str]) -> User | None:
         """Update user's roles and departments."""
-        role_mask = 0
-        for r in role_names:
-            role_mask |= ROLES.get(r, 0)
-        dept_mask = 0
-        for d in dept_names:
-            dept_mask |= DEPARTMENTS.get(d, 0)
-        with sqlite3.connect(self.db_path) as conn:
-            conn.execute(
+        role_names = list(role_names)
+        dept_names = list(dept_names)
+        role_mask, dept_mask = self._validate_permission_names(role_names, dept_names)
+        with self._connect() as conn:
+            result = conn.execute(
                 "UPDATE users SET role_mask = ?, dept_mask = ? WHERE user_id = ?", (role_mask, dept_mask, user_id)
             )
+            if result.rowcount == 0:
+                return None
             conn.execute("DELETE FROM user_roles WHERE user_id = ?", (user_id,))
             conn.execute("DELETE FROM user_depts WHERE user_id = ?", (user_id,))
             for r in role_names:

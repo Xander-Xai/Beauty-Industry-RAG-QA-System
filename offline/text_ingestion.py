@@ -11,12 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from offline.chunking import POINT_NAMESPACE, epoch_seal_point_id
 from offline.file_lock import FileLockProvider
 from offline.source_trust import enforce_writable_provenance, persisted_trust_class
 
 _UINT32_MAX = 0xFFFFFFFF
 _EPOCH_RE = re.compile(r"^[A-Za-z0-9_-]+$")
-_POINT_NAMESPACE = uuid.UUID("74f7d957-77e6-4cac-9af6-a5f09c081215")
+_POINT_NAMESPACE = POINT_NAMESPACE
 
 
 _FILE_LOCK_PROVIDER = FileLockProvider()
@@ -471,7 +472,7 @@ class QdrantTextWriter:
         return True
 
     def _epoch_seal_id(self, epoch: str) -> str:
-        return str(uuid.uuid5(_POINT_NAMESPACE, f"epoch-seal:{epoch}"))
+        return epoch_seal_point_id(epoch)
 
     def _epoch_embedding_version_id(self, epoch: str) -> str:
         return str(uuid.uuid5(_POINT_NAMESPACE, f"epoch-embedding-version:{epoch}"))

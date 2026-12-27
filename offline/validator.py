@@ -73,6 +73,9 @@ class SnapshotValidator:
         report.text_count = len(text_points)
         report.image_count = len(image_points)
         if self.es_writer is not None:
+            # ES indexes are near-real-time; sealing before refresh could certify
+            # a Qdrant/ES mismatch that is only a refresh-timing artifact.
+            self.es_writer.refresh()
             report.es_count = self.es_writer.count_documents(epoch)
 
         seen_chunks: set[str] = set()
@@ -115,7 +118,7 @@ class SnapshotValidator:
             if not payload.get("doc_id") or not payload.get("source_path"):
                 report.errors.append(f"orphan image point {point.id} is missing doc_id or source_path")
 
-        self._validate_es(report, epoch)
+        self._validate_es(report, epoch, text_points)
         self._validate_source_trust(report, epoch, text_points, image_points)
         self._validate_expected_doc_ids(report, text_points, image_points)
         return report
@@ -126,7 +129,7 @@ class SnapshotValidator:
             raise SnapshotValidationError(report)
         return report
 
-    def _validate_es(self, report: ValidationReport, epoch: str) -> None:
+    def _validate_es(self, report: ValidationReport, epoch: str, text_points) -> None:
         if self.es_writer is None:
             report.warnings.append("Elasticsearch writer not configured; skipping ES validation")
             return
@@ -135,6 +138,12 @@ class SnapshotValidator:
             report.errors.append(
                 f"ES epoch {epoch!r} returned {len(documents)} documents but count is {report.es_count}"
             )
+        qdrant_by_chunk = {
+            (point.payload or {}).get("chunk_id"): point.payload or {}
+            for point in text_points
+            if (point.payload or {}).get("chunk_id")
+        }
+        es_by_chunk: dict[str, dict] = {}
         for document in documents:
             _validate_permission_fields(document, report, "ES document")
             if document.get("status") != "active":
@@ -148,6 +157,34 @@ class SnapshotValidator:
                 report,
                 f"ES document {document.get('chunk_id')!r}",
             )
+            chunk_id = document.get("chunk_id")
+            if not chunk_id:
+                report.errors.append("ES document has no chunk_id")
+                continue
+            if chunk_id in es_by_chunk:
+                report.errors.append(f"duplicate ES chunk_id {chunk_id!r} in epoch {epoch!r}")
+            es_by_chunk[chunk_id] = document
+
+        missing = sorted(qdrant_by_chunk.keys() - es_by_chunk.keys())
+        extra = sorted(es_by_chunk.keys() - qdrant_by_chunk.keys())
+        if missing:
+            report.errors.append(f"Qdrant text chunks missing from ES epoch {epoch!r}: {missing[:10]}")
+        if extra:
+            report.errors.append(f"ES chunks missing from Qdrant epoch {epoch!r}: {extra[:10]}")
+        for chunk_id in qdrant_by_chunk.keys() & es_by_chunk.keys():
+            vector_payload, es_document = qdrant_by_chunk[chunk_id], es_by_chunk[chunk_id]
+            for parity_field in (
+                "doc_id",
+                "content",
+                "role_mask",
+                "dept_mask",
+                "status",
+                "doc_version_epoch",
+                "embedding_version",
+                "provenance",
+            ):
+                if vector_payload.get(parity_field) != es_document.get(parity_field):
+                    report.errors.append(f"Qdrant/ES parity mismatch for chunk {chunk_id!r} field {parity_field!r}")
 
     def _validate_source_trust(self, report: ValidationReport, epoch: str, text_points, image_points) -> None:
         """Fail the seal when any stored source is quarantined or unprovenanced.

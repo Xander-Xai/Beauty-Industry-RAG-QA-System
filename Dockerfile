@@ -17,7 +17,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN chown -R appuser:appuser /app
+RUN mkdir -p /app/data /audit \
+    && chown -R appuser:appuser /app /audit
 
 USER appuser
 

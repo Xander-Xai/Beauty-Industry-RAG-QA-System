@@ -39,6 +39,7 @@ offline/.offline_state.sqlite3
 # `.claude/` entry below.
 .superpowers/
 .claude/
+.scratch/
 
 # IDE
 .vscode/

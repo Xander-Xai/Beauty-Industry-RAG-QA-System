@@ -27,6 +27,7 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [User guide](user-guide.md) · [Operations guide](operations-guide.md) · [Deployment guide](deployment-guide.md)
 - [Kubernetes deployment contract](deployment-guide-k8s.md): static contract only; Docker Compose remains canonical and a real cluster run is pending.
 - [Data administration guide](data-admin-guide.md) · [Industrial release contract](industrial-release-contract.md)
+- [Data storage governance snapshot (2026-11-27)](data-storage-governance-20261127.md) · [ADR-001: single-host storage governance](decisions/ADR-001-single-host-storage-governance.md)
 - [Configuration](../config.json) · [Environment variable template](../.env.example) · [API models](../api/models.py)
 - [Data provenance and non-affiliation boundary](../DATA_PROVENANCE.md), backed by [`DATA_MANIFEST.json`](../DATA_MANIFEST.json) and the public-boundary checker.
 - [Pre-launch checklist](pre-launch-checklist.md) · [SLO and incident runbook](slo-runbook.md)
@@ -42,6 +43,13 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [Open-source project reference notes](open-source-project-references-2026-11-25.md)
 - [Open-source hardcoding audit](open-source-hardcoding-audit.md) · [Repository drift audit](repository-drift-report.md) · [Canonical runtime audit](final-canonical-runtime-audit.md)
 - [Agent V1 acceptance scope](agent-v1-acceptance.md): implementation/evidence scope, not a production acceptance report.
+
+### Agent guidance and decisions
+
+- [Glossary](../GLOSSARY.md)
+- [Issue tracker convention](agents/issue-tracker.md) · [Domain reading order](agents/domain.md)
+- [ADR 0001: Dual-track closeout boundary](adr/0001-dual-track-closeout-boundary.md)
+- [ADR 0002: inline provenance for synthetic evaluation fixtures](adr/0002-synthetic-fixture-inline-provenance.md)
 
 ### Evaluation
 
@@ -61,6 +69,8 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [Real RAGAS evaluation status](validation/real-ragas-evaluation.md) · [Qdrant local validation](validation/qdrant-local-real-validation.md)
 - [Context-memory/cache isolation](validation/context-memory-cache-isolation-20261124.md) · [Strict backend failure behavior](validation/strict-backend-failures-20261124.md)
 - [Runtime/security validation snapshot](validation/v2.5-runtime-security-validation.md): `v2.5` is a historical working label, not a release.
+- [Closeout readiness snapshot (2026-12-26)](validation/closeout-readiness-20261226.md): exact `main` SHA, CI/Release/deployment state, CVE `CVE-2026-137940` reachability check and open PR/Issue triage.
+- [Branch/PR/stash audit snapshot (2026-12-27)](validation/branch-pr-stash-audit-20261227.md): read-only audit of PR #189/#195/#194/#196, local stashes, redundant branches and open Issue classification; no destructive action.
 - [Real corpus pre-review](validation/real-corpus-v1-pre-review.md) · [Real RAG evaluation bootstrap](validation/real-rag-evaluation-bootstrap.md)
 - [Earlier BM25 run snapshot](validation/real-v1-bm25-run.md) · [Production-index governance](validation/production-index-governance.md)
 - Each dated validation record is scoped to its stated data and environment; it does not override the current architecture or evidence map.

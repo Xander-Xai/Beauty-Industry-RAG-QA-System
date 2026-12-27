@@ -12,6 +12,9 @@ services:
     volumes:
       # Keep Python modules under /app/models; assets are mounted separately.
       - ./models:/assets/models:ro
+      # SQLite identity and durable audit data survive app container replacement.
+      - identity-data:/app/data
+      - audit-data:/audit
     environment:
       - SERVICE_AUTH_TOKEN=${SERVICE_AUTH_TOKEN:?SERVICE_AUTH_TOKEN must be set}
       - QDRANT_HOST=qdrant
@@ -25,6 +28,8 @@ services:
       - ELASTICSEARCH_PASSWORD=${ELASTICSEARCH_PASSWORD:?ELASTICSEARCH_PASSWORD must be set}
       - MODEL_ASSET_ROOT=/assets/models
       - REDIS_PASSWORD=${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      - DATABASE_URL=sqlite:////app/data/users.db
+      - RAG_AUDIT_DIR=/audit
     depends_on:
       redis:
         condition: service_healthy
@@ -146,6 +151,8 @@ volumes:
   qdrant-data:
   minio-data:
   es-data:
+  identity-data:
+  audit-data:
 
 # ── Network ─────────────────────────────────────────────────────────────
 networks:
