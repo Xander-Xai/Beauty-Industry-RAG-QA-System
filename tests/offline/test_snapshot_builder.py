@@ -76,6 +76,46 @@ def test_full_build_writes_all_stores_and_validates(tmp_path):
     assert len(builder.state_store.all_states()) == 2
 
 
+def test_snapshot_validator_rejects_qdrant_elasticsearch_payload_drift(tmp_path):
+    builder, _, es_writer = _builder(tmp_path)
+    source = _source(tmp_path, "parity.txt", "authoritative shared text")
+    builder.build_full([source], "parity_epoch")
+    document_id = next(iter(es_writer.client.store[es_writer.index_name]["docs"]))
+    es_writer.client.store[es_writer.index_name]["docs"][document_id]["content"] = "drifted ES text"
+
+    report = builder.validator().validate("parity_epoch")
+
+    assert not report.ok
+    assert any("parity mismatch" in error and "content" in error for error in report.errors)
+
+
+def test_partial_es_write_failure_stays_unsealed_and_retry_can_publish(tmp_path, monkeypatch):
+    builder, client, _ = _builder(tmp_path)
+    previous = _source(tmp_path, "previous.txt", "known good previous epoch")
+    builder.build_full([previous], "previous_epoch", seal=True)
+    candidate = _source(tmp_path, "candidate.txt", "new candidate text")
+    original_replace = builder.es_writer.replace_document
+
+    def fail_es_write(*_args, **_kwargs):
+        raise OSError("isolated ES write failure")
+
+    monkeypatch.setattr(builder.es_writer, "replace_document", fail_es_write)
+    with pytest.raises(OSError, match="isolated ES write failure"):
+        builder.build_full([candidate], "candidate_epoch", seal=True)
+
+    assert builder.text_writer._is_epoch_sealed("previous_epoch")
+    assert not builder.text_writer._is_epoch_sealed("candidate_epoch")
+    assert not builder.image_writer._is_epoch_sealed("candidate_epoch")
+    assert _epoch_points(client, "text_col", "previous_epoch")
+    assert not builder.validator().validate("candidate_epoch").ok
+
+    monkeypatch.setattr(builder.es_writer, "replace_document", original_replace)
+    result = builder.build_full([candidate], "candidate_epoch", seal=True)
+    assert result.validation.ok
+    assert builder.text_writer._is_epoch_sealed("candidate_epoch")
+    assert builder.image_writer._is_epoch_sealed("candidate_epoch")
+
+
 def test_malformed_document_fails_build_without_state_commit_or_seal(tmp_path):
     builder, _, _ = _builder(tmp_path)
     source = _source(tmp_path, "corrupt.pdf", "not a PDF container")

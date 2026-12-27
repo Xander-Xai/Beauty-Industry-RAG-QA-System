@@ -151,6 +151,59 @@ def current_manifest(epoch: str) -> ReleaseManifest:
         raise InfrastructureError("Approved knowledge release unavailable", service="knowledge_release") from exc
 
 
+def require_sealed_epoch(config: dict, epoch: str) -> None:
+    """Refuse an industrial active epoch without both store seals and its trust manifest.
+
+    The manual config switch is the activation mechanism, so startup admission
+    must verify the same persisted Qdrant markers that the offline sealer writes.
+    Those markers are only written after full Qdrant/ES snapshot validation.
+    """
+    client = None
+    try:
+        from qdrant_client import QdrantClient
+
+        from offline.chunking import epoch_seal_point_id, epoch_trust_manifest_point_id, image_epoch_seal_point_id
+
+        qdrant_config = config["qdrant"]
+        text_collection = config["embedding"]["text"]["collection"]
+        image_collection = config["embedding"]["image_clip"]["collection"]
+        client = QdrantClient(
+            host=qdrant_config["host"],
+            port=qdrant_config["port"],
+            grpc_port=qdrant_config.get("grpc_port"),
+            api_key=os.environ.get("QDRANT_API_KEY") or None,
+            https=industrial_enabled(),
+            prefer_grpc=False,
+            timeout=10,
+        )
+        markers = (
+            (text_collection, epoch_seal_point_id(epoch), False),
+            (image_collection, image_epoch_seal_point_id(epoch), False),
+            (text_collection, epoch_trust_manifest_point_id(epoch), True),
+        )
+        for collection, point_id, require_trust_manifest in markers:
+            records = client.retrieve(
+                collection_name=collection,
+                ids=[point_id],
+                with_payload=True,
+                with_vectors=False,
+            )
+            payload = records[0].payload or {} if records else {}
+            if (
+                payload.get("doc_type") != "epoch_manifest"
+                or payload.get("epoch_state") != "sealed"
+                or payload.get("doc_version_epoch") != epoch
+                or payload.get("status") != "archived"
+                or (require_trust_manifest and not isinstance(payload.get("source_trust"), dict))
+            ):
+                raise ValueError("required persisted seal marker is missing or invalid")
+    except Exception as exc:
+        raise RuntimeError("Configured industrial knowledge epoch is not fully sealed") from exc
+    finally:
+        if client is not None:
+            client.close()
+
+
 def filter_release_candidates(candidates: list, epoch: str) -> list:
     if not industrial_enabled():
         return candidates
@@ -203,4 +256,6 @@ def validate_industrial_startup(config: dict) -> None:
         raise RuntimeError("industrial single-host identity database must be provisioned")
     if not config.get("elasticsearch", {}).get("host", "").startswith("https://"):
         raise RuntimeError("industrial Elasticsearch requires HTTPS")
-    current_manifest(config.get("knowledge_version_epoch", ""))
+    epoch = config.get("knowledge_version_epoch", "")
+    current_manifest(epoch)
+    require_sealed_epoch(config, epoch)

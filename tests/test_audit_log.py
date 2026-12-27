@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import multiprocessing
 
 import pytest
 
@@ -26,6 +27,7 @@ from common.audit import (
     KNOWN_OUTCOMES,
     OUTCOME_DENIED,
     OUTCOME_FAILED,
+    OUTCOME_STARTED,
     OUTCOME_SUCCESS,
     REDACTED,
     AuditEvent,
@@ -116,6 +118,27 @@ def test_failed_event():
         reason="user not found",
     )
     assert event.outcome == OUTCOME_FAILED
+
+
+def test_started_event_is_not_logged_as_an_error(caplog):
+    event = audit_event(
+        action=ACTION_ROLE_UPDATE,
+        outcome=OUTCOME_STARTED,
+        actor_id="admin",
+        resource_type="user",
+        resource_id="u1",
+    )
+
+    matching = []
+    for record in caplog.records:
+        try:
+            payload = json.loads(record.message)
+        except json.JSONDecodeError:
+            continue
+        if payload.get("request_id") == event.request_id:
+            matching.append(record)
+    assert matching
+    assert matching[-1].levelno == logging.INFO
 
 
 def test_media_denial_is_denied_and_names_the_document():
@@ -501,3 +524,111 @@ def test_hostile_request_id_never_reaches_an_audit_event():
     )
     assert event.request_id == safe
     assert len(event.to_json()) < 500
+
+
+def test_audit_initialization_retains_the_redis_client(monkeypatch):
+    import sys
+    import types
+
+    import common.audit as audit_module
+
+    class RedisClient:
+        def ping(self):
+            return True
+
+        def zremrangebyscore(self, *_args):
+            return 0
+
+        def expire(self, *_args):
+            return True
+
+    client = RedisClient()
+    captured = {}
+    monkeypatch.setitem(
+        sys.modules,
+        "redis",
+        types.SimpleNamespace(Redis=lambda **kwargs: (captured.update(kwargs), client)[1]),
+    )
+    monkeypatch.setattr(
+        "common.config.get_config_dict",
+        lambda: {"redis": {"state": {"host": "127.0.0.1", "port": 16379, "db": 7}}},
+    )
+    monkeypatch.setenv("REDIS_PASSWORD", "test-redis-secret")
+    monkeypatch.setattr(audit_module, "_redis_client", None)
+    monkeypatch.setattr(audit_module, "_sinks", [])
+    monkeypatch.setattr(audit_module, "_redis_init_done", False)
+
+    audit_module._init_sinks()
+
+    assert audit_module._redis_client is client
+    assert captured["host"] == "127.0.0.1"
+    assert captured["db"] == 7
+    assert captured["password"] == "test-redis-secret"
+
+
+def test_critical_audit_is_written_to_durable_jsonl_before_return(monkeypatch, tmp_path):
+    import common.audit as audit_module
+
+    monkeypatch.setenv("RAG_AUDIT_DIR", str(tmp_path))
+    monkeypatch.setattr(audit_module, "_sinks", ["file_jsonl"])
+    monkeypatch.setattr(audit_module, "_redis_init_done", True)
+    monkeypatch.setattr(audit_module, "_redis_client", None)
+
+    event = audit_event(
+        action=ACTION_ROLE_UPDATE,
+        outcome=OUTCOME_SUCCESS,
+        actor_id="admin",
+        resource_type="user",
+        resource_id="u1",
+    )
+
+    files = list(tmp_path.glob("*.jsonl"))
+    assert len(files) == 1
+    assert files[0].stat().st_mode & 0o777 == 0o600
+    saved = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
+    assert [row["request_id"] for row in saved] == [event.request_id]
+
+
+def test_critical_audit_failure_propagates_instead_of_being_swallowed(monkeypatch, tmp_path):
+    import common.audit as audit_module
+
+    monkeypatch.setenv("RAG_AUDIT_DIR", str(tmp_path))
+    monkeypatch.setattr(audit_module, "_sinks", ["file_jsonl"])
+    monkeypatch.setattr(audit_module, "_redis_init_done", True)
+    monkeypatch.setattr(audit_module, "_redis_client", None)
+    monkeypatch.setattr(audit_module.os, "open", lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("disk full")))
+
+    with pytest.raises(OSError, match="disk full"):
+        audit_event(
+            action=ACTION_ROLE_UPDATE,
+            outcome=OUTCOME_SUCCESS,
+            actor_id="admin",
+            resource_type="user",
+            resource_id="u1",
+        )
+
+
+def _append_audit_records(directory: str, writer_id: int, count: int) -> None:
+    import os
+
+    import common.audit as audit_module
+
+    os.environ["RAG_AUDIT_DIR"] = directory
+    for sequence in range(count):
+        audit_module._write_file_jsonl({"writer": writer_id, "sequence": sequence})
+
+
+def test_jsonl_sink_serializes_concurrent_process_writes_without_lost_lines(tmp_path):
+    context = multiprocessing.get_context("fork")
+    processes = [context.Process(target=_append_audit_records, args=(str(tmp_path), writer, 25)) for writer in range(4)]
+    for process in processes:
+        process.start()
+    for process in processes:
+        process.join(timeout=20)
+        assert process.exitcode == 0
+
+    files = list(tmp_path.glob("*.jsonl"))
+    assert len(files) == 1
+    rows = [json.loads(line) for line in files[0].read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 100
+    assert len({(row["writer"], row["sequence"]) for row in rows}) == 100

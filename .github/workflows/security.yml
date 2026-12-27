@@ -39,7 +39,7 @@ jobs:
 
       # This workflow runs on pull requests and is a merge check. Fail on findings.
       - name: Run pip-audit (merge gate)
-        run: pip-audit --strict --desc --requirement requirements.txt
+        run: python scripts/security/run_pip_audit.py --requirement requirements.txt
 
   secret-scan:
     name: 敏感信息扫描
@@ -53,7 +53,7 @@ jobs:
 
       # Pin the action code to the reviewed release commit.
       - name: TruffleHog secret scan (merge gate)
-        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+        uses: trufflesecurity/trufflehog@3dc82c45120c916f3c5bbc5d56f4a75bbb70cb47 # v3.101.0
         with:
           extra_args: --only-verified
 
