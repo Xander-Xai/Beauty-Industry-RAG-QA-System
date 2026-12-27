@@ -15,6 +15,7 @@ services:
       JWT_PRIVATE_KEY_PATH: /release/keys/private.pem
       JWT_PUBLIC_KEY_PATH: /release/keys/public.pem
       DATABASE_URL: sqlite:////app/data/users.db
+      RAG_AUDIT_DIR: /audit
       MODEL_ASSET_ROOT: /assets/models
     volumes:
       - ${RAG_CONFIG_FILE:?Set config path}:/release/config.json:ro
@@ -22,6 +23,7 @@ services:
       - ${RAG_KEY_DIR:?Set protected key directory}:/release/keys:ro
       - ${RAG_ASSET_DIR:?Set model asset directory}:/assets/models:ro
       - ${RAG_IDENTITY_DATA_DIR:?Set persistent identity directory}:/app/data
+      - ${RAG_AUDIT_DATA_DIR:?Set persistent audit directory}:/audit
     command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/ready"]

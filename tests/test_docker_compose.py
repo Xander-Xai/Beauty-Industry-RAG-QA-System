@@ -14,6 +14,34 @@ def test_base_compose_has_infrastructure():
     assert "app" in services
 
 
+def test_base_compose_persists_single_host_identity_and_audit_data():
+    with open("docker-compose.yml") as f:
+        config = yaml.safe_load(f)
+    app = config["services"]["app"]
+    assert "identity-data:/app/data" in app["volumes"]
+    assert "audit-data:/audit" in app["volumes"]
+    assert "identity-data" in config["volumes"]
+    assert "audit-data" in config["volumes"]
+
+
+def test_industrial_compose_requires_distinct_persistent_identity_and_audit_mounts():
+    with open("docker-compose.industrial.yml") as f:
+        config = yaml.safe_load(f)
+    app = config["services"]["app"]
+    assert any("RAG_IDENTITY_DATA_DIR" in mount and mount.endswith(":/app/data") for mount in app["volumes"])
+    assert any("RAG_AUDIT_DATA_DIR" in mount and mount.endswith(":/audit") for mount in app["volumes"])
+    assert "--workers" in app["command"]
+    assert app["command"][app["command"].index("--workers") + 1] == "1"
+
+
+def test_app_image_prepares_persistent_mount_targets_for_uid_1000():
+    with open("Dockerfile") as f:
+        dockerfile = f.read()
+    assert "mkdir -p /app/data /audit" in dockerfile
+    assert "chown -R appuser:appuser /app /audit" in dockerfile
+    assert dockerfile.index("chown -R appuser:appuser /app /audit") < dockerfile.index("USER appuser")
+
+
 def test_base_compose_no_vllm():
     """主编排文件不应包含 vLLM 服务（移到 gpu 覆盖层）。"""
     with open("docker-compose.yml") as f:

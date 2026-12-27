@@ -15,7 +15,7 @@ import math
 import uuid
 from typing import Protocol
 
-from offline.chunking import POINT_NAMESPACE
+from offline.chunking import POINT_NAMESPACE, image_epoch_seal_point_id
 from offline.file_lock import FileLockProvider
 from offline.source_trust import enforce_writable_provenance, persisted_trust_class
 from offline.validation import validate_epoch, validate_permissions
@@ -93,7 +93,7 @@ class QdrantImageWriter:
         ensure_cosine_collection(self.client, self.collection_name, self.dimension)
 
     def _epoch_seal_id(self, epoch: str) -> str:
-        return str(uuid.uuid5(POINT_NAMESPACE, f"image-epoch-seal:{epoch}"))
+        return image_epoch_seal_point_id(epoch)
 
     def _epoch_embedding_version_id(self, epoch: str) -> str:
         return str(uuid.uuid5(POINT_NAMESPACE, f"image-epoch-embedding-version:{epoch}"))

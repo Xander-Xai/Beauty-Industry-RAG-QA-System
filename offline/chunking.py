@@ -14,6 +14,22 @@ import uuid
 from dataclasses import dataclass, field
 
 POINT_NAMESPACE = uuid.UUID("74f7d957-77e6-4cac-9af6-a5f09c081215")
+_TRUST_MANIFEST_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "offline/snapshot_builder/trust-manifest")
+
+
+def epoch_seal_point_id(epoch: str) -> str:
+    """Stable text-collection seal marker ID used by writers and startup admission."""
+    return str(uuid.uuid5(POINT_NAMESPACE, f"epoch-seal:{epoch}"))
+
+
+def image_epoch_seal_point_id(epoch: str) -> str:
+    """Stable image-collection seal marker ID used by writers and startup admission."""
+    return str(uuid.uuid5(POINT_NAMESPACE, f"image-epoch-seal:{epoch}"))
+
+
+def epoch_trust_manifest_point_id(epoch: str) -> str:
+    """Stable persisted source-trust manifest ID used to complete epoch sealing."""
+    return str(uuid.uuid5(_TRUST_MANIFEST_NAMESPACE, f"epoch-trust-manifest:{epoch}"))
 
 
 @dataclass(frozen=True)

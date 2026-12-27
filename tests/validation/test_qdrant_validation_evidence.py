@@ -136,6 +136,13 @@ def test_check_counts_does_not_report_a_skipped_check_as_passed():
     assert counts["checks_passed"] == check_counts(executed)["checks_passed"]
 
 
+def test_optional_redis_validation_never_flushes_an_entire_database():
+    source = Path("scripts/validation/validate_qdrant_store.py").read_text(encoding="utf-8")
+    assert ".flushdb(" not in source
+    assert "uuid.uuid4()" in source
+    assert "delete(*cache_storage_keys)" in source
+
+
 def test_a_skipped_check_is_not_a_passing_check(record):
     """No recorded check may carry `ok` and `skipped` together."""
     for check in record["checks"]:

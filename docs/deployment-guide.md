@@ -51,6 +51,7 @@ cp .env.example .env
 - `MINIO_ACCESS_KEY`
 - `MINIO_SECRET_KEY`
 - `SERVICE_AUTH_TOKEN`
+- `RAG_IDENTITY_DATA_DIR` and `RAG_AUDIT_DATA_DIR` (industrial Compose bind mounts; host directories must be writable by UID/GID 1000 and access-controlled)
 - `TRUSTED_PROXIES`（可选：仅当应用在可信反向代理之后、需要按真实客户端 IP 限流时设置）
 
 说明：
@@ -61,6 +62,8 @@ cp .env.example .env
 - `GET /api/stats` 与 `GET /api/metrics` 需要身份认证（`require_identity`）；`GET /api/health` 保持公开。Prometheus 抓取需配置 `Authorization: Bearer <token>`。
 - 登录限流仅在 TCP 对端属于 `TRUSTED_PROXIES` 时才解析 `X-Forwarded-For`；未配置时使用对端地址，客户端无法通过伪造 XFF 绕过限流。
 - `app.py` 以 `proxy_headers=False` 启动 uvicorn，因此代理信任完全由应用的 `TRUSTED_PROXIES` 决定。若绕过 `app.py` 直接用 `uvicorn app:app` 启动，必须同样加 `--no-proxy-headers`，否则 uvicorn 会先信任 `X-Forwarded-For`（默认 `forwarded_allow_ips=127.0.0.1`）而绕过该策略。
+- SQLite 身份文件只允许单机单 worker 本地文件系统；不要把 bind mount 指向 NFS/共享卷或让多个副本写入。使用 `scripts/identity_db.py` 创建/验证备份；恢复前停止应用并保留现有库副本。
+- 工业审计目录必须是持久挂载并限制权限。关键事件先追加并 `fsync`；落盘失败会阻止预审计的用户变更/epoch 封存。普通查询日志 best-effort。运营者需在上线前确定留存周期、归档介质与恢复演练，不允许依赖 Redis Stream 作为唯一审计记录。
 - 认证算法边界：浏览器登录由 `POST /api/auth/login` 签发 RS256 access/refresh token，`common/auth.parse_identity` 以 RS256 验签为主。RS256 验签不依赖 legacy `JWT_SECRET`；`JWT_SECRET`（HS256）仅为可选向后兼容回退，只有需要继续接受旧 HS256 token 时才设置。生产环境只需 `JWT_PRIVATE_KEY_PATH` / `JWT_PUBLIC_KEY_PATH` / `JWT_ALGORITHM`。
 
 ### 2.2 前端构建

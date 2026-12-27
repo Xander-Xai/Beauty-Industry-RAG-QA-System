@@ -321,6 +321,26 @@ class TestCreateUser:
         assert data["username"] == "newuser"
         assert "rd" in data["roles"]
 
+    def test_durable_audit_unavailable_prevents_user_creation(self, client, app, admin_user, tmp_store):
+        access_token, _ = _login_and_get_tokens(client, admin_user["username"], admin_user["password"])
+        guarded_client = TestClient(app, raise_server_exceptions=False)
+        with patch("api.routes_auth.audit_event", side_effect=OSError("audit volume unavailable")):
+            response = guarded_client.post(
+                "/api/auth/users",
+                json={
+                    "user_id": "audit-blocked",
+                    "username": "audit-blocked",
+                    "password": "AuditBlock123",
+                    "display_name": "Audit Blocked",
+                    "roles": ["rd"],
+                    "departments": ["rd_dept"],
+                },
+                headers=_auth_header(access_token),
+            )
+
+        assert response.status_code == 500
+        assert tmp_store.get_user("audit-blocked") is None
+
     def test_create_user_requires_admin(self, client, normal_user):
         """Non-admin should get 403 when creating a user."""
         access_token, _ = _login_and_get_tokens(client, normal_user["username"], normal_user["password"])
@@ -382,6 +402,21 @@ class TestUpdateRoles:
         data = resp.json()
         assert "rd" in data["roles"]
         assert "sales" in data["roles"]
+
+    def test_update_roles_rejects_unknown_names_without_changing_permissions(
+        self, client, admin_user, normal_user, tmp_store
+    ):
+        access_token, _ = _login_and_get_tokens(client, admin_user["username"], admin_user["password"])
+        response = client.put(
+            "/api/auth/users/user-1/roles",
+            json={"roles": ["unknown-role"], "departments": []},
+            headers=_auth_header(access_token),
+        )
+
+        assert response.status_code == 400
+        updated = tmp_store.get_user("user-1")
+        assert updated.roles == ["quality"]
+        assert updated.departments == ["quality_dept"]
 
     def test_update_roles_jwt_disabled(self, client, tmp_store):
         """When JWT is disabled, update_roles should return 503 (S-H3 fix).

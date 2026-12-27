@@ -536,6 +536,7 @@ class TrustRegistry:
             note=note,
             revision=(previous.revision + 1) if previous else 1,
         )
+        _audit_decision_started(decision)
         with self._connection:
             self._connection.execute(
                 """
@@ -696,6 +697,25 @@ def _audit_decision(decision: SourceTrustDecision, previous: SourceTrustDecision
             "revision": decision.revision,
             "previous_approval_status": previous.approval_status if previous else "",
             "note": decision.note,
+        },
+    )
+
+
+def _audit_decision_started(decision: SourceTrustDecision) -> None:
+    """Durably record a review intent before changing the approval ledger."""
+    from common.audit import ACTION_SOURCE_TRUST_DECISION, OUTCOME_STARTED, audit_event
+
+    audit_event(
+        action=ACTION_SOURCE_TRUST_DECISION,
+        outcome=OUTCOME_STARTED,
+        actor_id=decision.decided_by,
+        resource_type="knowledge_source",
+        resource_id=decision.source_id,
+        reason="source trust decision is about to be recorded",
+        metadata={
+            "approval_status": decision.approval_status,
+            "approved_content_hash": decision.content_hash,
+            "revision": decision.revision,
         },
     )
 
