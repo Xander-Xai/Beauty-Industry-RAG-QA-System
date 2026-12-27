@@ -110,7 +110,7 @@ def load_waivers(manifest_path: Path | str, *, today: date | None = None) -> lis
         expires = _parse_iso_date(expires_on, f"waiver[{index}].expires_on")
         if today_date > expires:
             raise WaiverError(
-                f"waiver[{index}] for {waiver_id} expired on {expires_on} " f"(today={today_date.isoformat()})"
+                f"waiver[{index}] for {waiver_id} expired on {expires_on} (today={today_date.isoformat()})"
             )
         symbol = _validate_text_field(entry, "forbidden_symbol", index)
         if not _SYMBOL_RE.fullmatch(symbol):
@@ -182,11 +182,11 @@ def verify_installed_versions(waivers: list[dict]) -> None:
             installed = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError as exc:
             raise WaiverError(
-                f"waiver for {waiver['id']} requires {package}=={expected} " "but the package is not installed"
+                f"waiver for {waiver['id']} requires {package}=={expected} but the package is not installed"
             ) from exc
         if installed != expected:
             raise WaiverError(
-                f"waiver for {waiver['id']} requires {package}=={expected} " f"but installed version is {installed}"
+                f"waiver for {waiver['id']} requires {package}=={expected} but installed version is {installed}"
             )
 
 
