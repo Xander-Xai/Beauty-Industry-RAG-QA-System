@@ -2,10 +2,11 @@
 
 本目录存放**图检索与规则引擎**的评测数据、逐条人工审核工作包与签署表。
 
-> **当前状态：全部 31 条用例都是 `PENDING_HUMAN_REVIEW`。**
-> 用例是由已审批语料**机械推导**出来的，标签本身可核验，但机械推导**不等于人工审核**。
-> 在具名签署完成前，本目录的评测结论只能表述为「工程机制验证」，
-> **不能**表述为「已审核的业务质量证据」。
+> **当前状态（2026-12-28 更新）：全部 31 条用例已由 `Xander-Xai` 具名签署为 `REVIEWED`（`ACCEPT`）。**
+> 签署时已完成全部 21 处 `evidence.content_hash` 与 `corpus/real_v1` 的校验（21/21 匹配），
+> 且 `SYNTHETIC_FIXTURE`（15 条）仍严格限定为工程机制验证、**不得**作为业务质量或合规能力证据；
+> 规则类用例保持 `evaluation_mode = HISTORICAL`（`expected_is_compliance_determination = false`）。
+> 注：`docs/validation/evidence/graph-and-rule-evidence.json` 保留为 2026-11-29 运行时的不可变快照（绑定签署前 `sha256` `03fc2d13...`）；基于签署后文件 `sha256` `da19db46...` 的 Neo4j/ES/Qdrant 实时重跑状态为 `NOT_RUN`。
 
 ## 1. 文件
 
@@ -33,8 +34,8 @@ python3 scripts/eval/build_graph_review_workpackage.py
 | `expected` | object | 预期判定，见下 |
 | `evidence` | list | 可核验来源：`entity_id`、`entity_type`、`doc_id`、`chunk_id`、`content_hash`、`source_id`、`provenance` |
 | `derivation` | str | `DERIVED_FROM_CORPUS`（由已审批语料推导）或 `SYNTHETIC_FIXTURE`（合成工程夹具） |
-| `review_status` | str | 当前全部 `PENDING_HUMAN_REVIEW` |
-| `reviewer` / `reviewed_at` | str | 签署人与签署时间，当前为空 |
+| `review_status` | str | `REVIEWED`（2026-12-28 由 `Xander-Xai` 具名签署） |
+| `reviewer` / `reviewed_at` | str | `Xander-Xai` / `2026-12-28` |
 | `notes` | str | 用例说明与注意事项 |
 
 ### `expected` 的分类形态
@@ -76,6 +77,6 @@ python3 scripts/eval/build_graph_review_workpackage.py
 |---|---|---|
 | `tests/evaluation/golden_set_v1/reviewed/annotations_v1_reviewed.jsonl` | 27 条，人工签署（2026-10-19） | 普通文档检索质量（A/B/C 臂） |
 | `tests/evaluation/golden_set.jsonl` | 301 条，人工构造夹具，**0/301 可归因** | 不作为金标使用 |
-| 本目录 `graph_eval_v1.jsonl` | 31 条，机械推导，**待人工签署** | 结构化检索与规则判定质量（D/E/F 臂） |
+| 本目录 `graph_eval_v1.jsonl` | 31 条，具名签署 `REVIEWED`（2026-12-28，`Xander-Xai`；16 `DERIVED_FROM_CORPUS` + 15 `SYNTHETIC_FIXTURE`） | 结构化检索与规则判定（D/E/F 臂；`SYNTHETIC_FIXTURE` 仅工程机制验证） |
 
 两套数据的**审核状态不同**，评测结论必须分别陈述，不得合并为同一个准确率。
