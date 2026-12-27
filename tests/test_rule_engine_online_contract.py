@@ -296,19 +296,22 @@ def test_a_historical_verdict_is_never_a_compliance_determination():
 
 
 def test_every_rule_case_in_the_evaluation_set_is_a_synthetic_fixture():
-    """The five rule cases cannot be read as a business-quality result.
+    """The five rule cases cannot be read as a compliance determination.
 
     They use a synthetic formula because the approved corpus has no product or
-    formula records. That is stated here so that a document cannot quietly
-    upgrade them.
+    formula records. Named sign-off (#190, 2026-12-28) records review of the
+    engineering mechanism only; derivation remains ``SYNTHETIC_FIXTURE`` and
+    every expected verdict remains non-compliance ``HISTORICAL`` mode.
     """
     path = ROOT / "tests" / "evaluation" / "graph_eval" / "graph_eval_v1.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
     rule_rows = [row for row in rows if row["category"] == "rule_check"]
     assert len(rule_rows) == 5
     assert all(row["derivation"] == "SYNTHETIC_FIXTURE" for row in rule_rows)
-    assert all(row["review_status"] == "PENDING_HUMAN_REVIEW" for row in rule_rows)
-    assert all(not row["reviewer"] and not row["reviewed_at"] for row in rule_rows)
+    assert all(row["review_status"] == "REVIEWED" for row in rule_rows)
+    assert all(row["reviewer"] and row["reviewed_at"] for row in rule_rows)
+    assert all(row["expected"]["evaluation_mode"] == "HISTORICAL" for row in rule_rows)
+    assert all(row["expected"]["expected_is_compliance_determination"] is False for row in rule_rows)
 
 
 def test_the_corpus_holds_no_product_or_formula_records():
