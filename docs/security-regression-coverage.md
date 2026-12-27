@@ -32,6 +32,7 @@ This document introduces no status word of its own.
 | **I.** Cross-principal session-state leakage (dialog history / locked doc ids) | Sessions are **owner-scoped**: `SessionState` carries an `owner_id`, the memory registry and the Redis key are both namespaced by owner, and `get_or_create` refuses to hand a foreign owner's payload to the caller. A caller presenting another principal's `session_id` receives a new, **empty** session (fail-closed) rather than the foreign one. Every online call site passes the verified `identity.user_id`, not a body-supplied value | `core/pipeline_context.py:193` (`owner_id`), `:353`–`:359` (owner-scoped key), `:362` (`get_or_create`), `:387`–`:413` (owner re-check on Redis read); call sites `api/routes.py:138` (query, verified identity only) / `:199`/`:265`/`:286`, `core/pipeline.py` (4 sites), `models/llm_client.py:404`, `generation-service/main.py:232` | `tests/test_query_identity_ownership.py` (real `require_identity`: valid JWT, blank-subject JWT, missing token, dev headers, cross-user `session_id`), `tests/test_engineering_closeout_regressions.py::test_F4_session_state_does_not_leak_across_owners` | `REPO_VERIFIED` (deterministic, in-memory sessions; no live Redis) | The owner axis is the **JWT `user_id`**. Two principals sharing one `user_id` are the same principal to this control by construction. `require_identity` rejects a missing, blank, whitespace-only or `"anonymous"` principal in non-dev mode (`common/auth.py:375`), and `/api/query` takes the owner from `identity.user_id` only — the request-body `user_id` is kept for compatibility but is never used for identity resolution. No test exercises a live multi-process Redis to confirm the namespaced key across processes. |
 | **J.** Wildcard CORS in production | Shared CORS resolution requires a non-empty explicit `CORS_ORIGINS` allowlist and rejects `*` in production or industrial mode; the development wildcard keeps credentials disabled. The retained gateway remains noncanonical and still has separate inbound-auth gaps, so this control does not make it safe to expose. | `common/config.py::resolve_cors_origins`, `api/middleware.py`, `api-gateway/main.py` | `tests/test_microservice_imports.py::test_asgi_entries_refuse_missing_or_wildcard_origins_in_production`, `::test_asgi_entries_accept_an_explicit_production_origin`, `::test_cors_wildcard_remains_available_only_in_development` | `REPO_VERIFIED` (subprocess import/configuration contract for both ASGI entries) | No real deployed gateway or browser-origin behavior is verified; see the retained-microservice warning in [evidence map](evidence-map.md#capability-self-verification-index). |
 | **K.** Mutable GitHub Actions refs | Workflow actions use full commit SHAs with upstream version comments; Dependabot schedules updates so immutable refs remain maintainable. | `.github/workflows/`, `.github/dependabot.yml` | `tests/test_github_actions_pins.py` | `REPO_VERIFIED` (static workflow-reference contract) | A SHA pin makes the referenced action immutable but does not establish that its upstream code is benign; review each version update before merging. |
+| **L.** Instruction-injection signatures in reranked evidence | Deterministic literal-signature scan after reranking and before the evidence gate, with graded, bounded per-request actions (audit flag / downweight / quarantine / optional refusal). Quarantined documents are removed before evidence scoring, evidence locking and prompt formatting; audit events carry only `doc_id`, action and signature class names | `retrieval/injection_scan.py:41` (`normalize_for_scan`), `:64` (`SIGNATURES`), `:153` (`InjectionScanPolicy.from_config`), `:231` (`scan_text`), `:265` (`scan_evidence`, the single entry point), `:249` (`_apply_downweight`); wired at `core/pipeline.py:478` and `:791` (`_apply_injection_containment`, after `cross_encoder_ensemble.rerank` and before `evidence_gate.evaluate`); thresholds in `config.json` `retrieval.injection_scan`; metrics in `monitoring/otel_tracer.py::record_injection_scan` | `tests/test_retrieval_injection_containment.py` — `TestBenignCorpusIsNotFlagged` (12-sample cosmetics regulation corpus, the false-positive control), `TestPoisonedContentIsDetected`, `TestEvasionResistance`, `TestScoringIsBounded`, `TestActionLadder`, `TestDownstreamConsumption` (quarantined text asserted absent from evidence formatting and evidence locking; audit payload asserted free of document content), `TestSingleChokePoint`, `TestMetricPartition` | `REPO_VERIFIED` (deterministic, structure-level) | Signatures are literal and enumerated: paraphrasing, translation, encoding and synonym substitution bypass them. **No false-positive rate has been measured** — weights are heuristic priors, not fitted to a labelled set. Quarantine/refusal is per-request and non-persistent: the document returns on the next request and ingestion-side content scanning is still absent. Row A remains the only structural prompt-layer guard. |
 
 ## What "coverage" means for each control
 
@@ -65,6 +66,14 @@ the same kind of object.
   thing that makes an epoch activatable, so a refusal there is the control. The
   boundary is equally important: nothing in these tests reads document text, so
   they carry no claim about whether an approved source is benign.
+- **Signature-scan controls (L)** are verified as signature matching plus
+  downstream containment: listed literal signatures fire, evasion variants still
+  fire after normalisation, a benign cosmetics-regulation sample does not fire,
+  and a quarantined document is asserted absent from the prompt evidence block
+  and from evidence locking. That last assertion makes it a containment claim
+  rather than a classification claim: it states which documents reach the LLM,
+  not whether an attack was detected. A document that trips no signature is not
+  shown to be benign, and no row claims it is.
 
 ### Mutation verification for the tests added in this audit
 
@@ -98,6 +107,12 @@ at the moment of the run and drifts as tests are added.
 | `offline/snapshot_builder.py` epoch trust manifest no longer persisted | 1 failed in `tests/offline/` |
 | `offline/validator.py` seal gate stops recording which source blocked it | 1 failed in `tests/offline/` |
 | `offline/state_store.py` change detection ignores a recorded trust decision | 1 failed in `tests/offline/` |
+| `retrieval/injection_scan.py` quarantine branch returns the document instead of dropping it | 4 failed in `tests/test_retrieval_injection_containment.py` |
+| `retrieval/injection_scan.py` `_apply_downweight` stops scaling rerank scores | 1 failed in `tests/test_retrieval_injection_containment.py` |
+| `retrieval/injection_scan.py` zero-width stripping in `normalize_for_scan` removed | 2 failed in `tests/test_retrieval_injection_containment.py` |
+| `retrieval/injection_scan.py` `scan_evidence` reduced to a passthrough | 8 failed in `tests/test_retrieval_injection_containment.py` |
+| `core/pipeline.py` choke-point call removed from `process()` | 2 failed in `tests/test_retrieval_injection_containment.py::TestSingleChokePoint` |
+| `monitoring/otel_tracer.py` clean-remainder series removed from `record_injection_scan` | 1 failed in `tests/test_retrieval_injection_containment.py::TestMetricPartition` |
 
 All production files were restored afterwards and verified clean.
 
@@ -112,11 +127,14 @@ boundary of what is missing.
 
 ### B. Ingestion bounds provenance, not content
 
-**Status: addressed on the provenance side only.** What now exists is the row-H
-contract: every ingested source carries a canonical trust record, unapproved
-imported content is quarantined out of activatable snapshots, approval is
-explicit and attributed, and missing provenance fails closed. Everything that
-would require looking at document *content* is unchanged and remains open.
+**Status: addressed on the provenance side only; retrieval-side signatures are
+contained separately.** What now exists is the row-H contract: every ingested
+source carries a canonical trust record, unapproved imported content is
+quarantined out of activatable snapshots, approval is explicit and attributed,
+and missing provenance fails closed. The retrieval side of this gap is screened
+by row L before generation, including for documents already indexed before the
+scan existed. Everything that would require inspecting document *content* on the
+way **in** is unchanged and remains open.
 
 What is **not** here, precisely:
 
@@ -227,6 +245,7 @@ python -m pytest tests/test_llm_client.py tests/test_jwt_auth.py tests/test_auth
   tests/test_retrieval_authorization_contract.py tests/test_bitmask_rbac.py \
   tests/test_media_route.py tests/test_architecture_contract.py \
   tests/offline/test_source_trust_contract.py \
+  tests/test_retrieval_injection_containment.py \
   tests/offline/ tests/test_offline_text_ingestion.py
 
 # Full suite and repository consistency
@@ -259,6 +278,17 @@ The negative assertion is pinned too, not just asserted in prose:
 `tests/offline/test_source_trust_contract.py::test_this_control_is_a_provenance_gate_not_a_content_classifier`
 ingests one fixed piece of injection-flavoured text twice, once as
 `MANAGED_INTERNAL` (seals) and once as `UNTRUSTED` (refused), which is only
-consistent with a control that never inspects the string. No test in this
-repository searches for phrases like "ignore previous instructions" as a
-security mechanism.
+consistent with a control that never inspects the string. The retrieval-side scan
+in row L is a separate, explicitly limited control and does not turn the
+ingestion provenance gate into a content classifier.
+
+Row L has an additional wording clause. The retrieval-side scan is a **literal
+signature matcher over enumerated patterns**, so the correct description is
+"instruction-injection signatures in retrieved evidence are screened and
+contained before generation, with graded actions and an audit record". It is
+never "injection is detected" — a paraphrase, translation or synonym
+substitution produces no signature — and never "poisoned documents are blocked",
+because the scan is per-request, non-persistent and untested against a labelled
+set for its false-positive rate. The benign-corpus test bounds the failure mode
+in one direction only: it shows a sampled set of cosmetics-regulation sentences
+is not flagged, not that no such sentence ever would be.

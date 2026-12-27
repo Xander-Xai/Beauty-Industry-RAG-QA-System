@@ -56,6 +56,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CANONICAL_DOCS = [
     ROOT / "README.md",
     ROOT / "PRD.md",
+    ROOT / "GLOSSARY.md",
     *sorted((ROOT / "docs").glob("*.md")),
     # Validation records and the benchmark artifact contract make the same
     # evidence claims as the guides, so they are held to the same guard. They
@@ -70,6 +71,10 @@ CANONICAL_DOCS = [
     # The finalization closeout records make evidence-level claims, so they are
     # held to the same guards as the guides.
     *sorted((ROOT / "docs" / "finalization").glob("*.md")),
+    # Agent guidance and ADR records are current canonical docs; glob them so
+    # new files cannot escape the consistency guard.
+    *sorted((ROOT / "docs" / "agents").glob("*.md")),
+    *sorted((ROOT / "docs" / "adr").glob("*.md")),
     # Architecture decision records are current governing documentation and
     # must pass the same evidence/status checks as the design they record.
     *sorted((ROOT / "docs" / "decisions").glob("*.md")),

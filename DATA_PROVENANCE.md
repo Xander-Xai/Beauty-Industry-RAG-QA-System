@@ -83,6 +83,7 @@
 | `docs/validation/evidence/graph-and-rule-evidence.json` | — | `RUNTIME_EVIDENCE` | 2026-11-29 图谱与规则评测的机器可读投影：数据集身份与哈希、依赖版本、各臂指标、两个结构化存储的一致性比较 | 仅为指标与数据集身份；**原始运行产物按既有规则不提交**（`artifacts/benchmarks/README.md`）。图谱评测集的审核状态为 `PENDING_HUMAN_REVIEW`，该事实已写入证据包 |
 | `docs/validation/evidence/graph-and-rule-per-sample.jsonl` | 逐样本 | `RUNTIME_EVIDENCE` | 图谱与规则评测的逐样本行（样本 id、实体 id、预期与实际命中、判定状态、延迟），是上表各项指标的重算输入 | **只含实体标识与状态，不含任何索引文档正文**；逐条问题文本留在评测集中另行登记 |
 | `docs/validation/parser-capability-matrix-20261126.json` | 5 个格式/处理类别 | `GOVERNANCE` | 日期化解析能力与确定性 fixture 覆盖矩阵，来源为本仓库代码、测试引用及本次本地测试环境 | 不含源文档正文；真实文档保真和 MinerU/Docling 对照明确标为 `PENDING` / `BLOCKED`，不声称解析准确率或法规结论 |
+| `.github/pip-audit-waivers.json` | 1 条目 | `GOVERNANCE` | 带到期日、包版本绑定与源码扫描路径的 fail-closed pip-audit 豁免清单 | 记录依赖审计决定；不含源文档正文，不主张任何法规结论 |
 | `docs/assets/demo-request-evidence-flow.webp` | — | `SYNTHETIC` | 由 `docs/demo/capture_demo.py` 从上述合成语料渲染 | 画面内所有数值均为合成值 |
 
 ### 不在清单内的内容
@@ -264,8 +265,19 @@ SHA-256 / 合成声明写在标题之后、问题表格之前——单独复制�
 不需要打开 sidecar 就能知道它是什么。清单里查不到的源数据集得到
 `UNCLASSIFIED` 与"来源未经确认"的说明，同样不会得到任何肯定性断言。
 
-**仍然存在的缺口**：原始 JSONL 行本身仍没有行内标识。这是刻意推迟的数据集版本
-变更，理由与代价见 backlog 第 1.4 节。
+**2026-12-26 关闭记录**：六个合成评测资产（`tests/evaluation/golden_set.jsonl`、
+`tests/evaluation/golden_set_expanded.jsonl`、`tests/evaluation/sample_golden_set.jsonl`、
+`tests/evaluation/answer_eval_set.jsonl`、
+`tests/evaluation/golden_set_v2/annotation_workpackage_v1.jsonl`、
+`offline/finetune_data.json`）的每条记录/对象现已带顶层
+`"_data_class": "SYNTHETIC"`，取值来自 `DATA_MANIFEST.json` 的 `class`；对应清单条目
+声明 `record_marker: "inline:_data_class"` 且不含 `record_marker_absent_reason`，
+由 CI 按记录核对。标注工作表由生成器从源数据集清单类别派生该字段；未登记来源的
+工作单不写 `_data_class`。此前推迟该项的数据集版本分析与代价见 backlog 第 1.4 节。
+
+**仍然存在的字段级限制**：行内标识只随**整条记录**传播；用 `jq .contexts` 抽取字段
+或把字段值粘贴到别处时会丢失该标识，这类字段级投影仍不带行内来源声明，也不得据此
+当作真实法规材料。
 
 CI 中强制第 1、2 条的是 `check_public_repository_boundary.py` 的第 6 项检查
 （`fabricated_regulatory_authority_violations`）与

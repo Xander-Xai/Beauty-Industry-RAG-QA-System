@@ -55,6 +55,7 @@ models/**/*.pt
 # `.claude/` entry below.
 .superpowers/
 .claude/
+.scratch/
 
 # IDE
 .vscode/

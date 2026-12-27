@@ -8,12 +8,12 @@ unsealed so an operator can inspect or retry it.
 from __future__ import annotations
 
 import hashlib
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from offline.carry_forward import carry_forward_es, carry_forward_images, carry_forward_text
+from offline.chunking import epoch_trust_manifest_point_id
 from offline.document_processor import (
     SUPPORTED_DOCUMENT_EXTENSIONS,
     DocumentBlock,
@@ -36,12 +36,6 @@ from offline.source_trust import (
 from offline.state_store import ChangeSet, SourceState
 from offline.validator import SnapshotValidator, ValidationReport, scroll_active_points
 from offline.vectorizer import Vectorizer
-
-#: Point id namespace for the per-epoch ingestion trust manifest. Reuses the
-#: shared chunk namespace so every deterministic point id in this repository
-#: derives from one UUID5 namespace, exactly as the seal and embedding-version
-#: markers already do.
-_TRUST_MANIFEST_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "offline/snapshot_builder/trust-manifest")
 
 
 def classify_source(path: str | Path) -> str:
@@ -440,7 +434,7 @@ class SnapshotBuilder:
 
     @staticmethod
     def _trust_manifest_id(epoch: str) -> str:
-        return str(uuid.uuid5(_TRUST_MANIFEST_NAMESPACE, f"epoch-trust-manifest:{epoch}"))
+        return epoch_trust_manifest_point_id(epoch)
 
     def trust_manifest(self, epoch: str) -> dict | None:
         """Return the persisted trust manifest for a sealed epoch, if any."""

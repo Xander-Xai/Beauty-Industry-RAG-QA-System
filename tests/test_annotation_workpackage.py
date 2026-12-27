@@ -29,11 +29,17 @@ from scripts.validation.build_annotation_workpackage import (  # noqa: E402
 )
 
 
+def _golden_records():
+    from benchmarks.dataset import load_rows
+    from benchmarks.provenance import declared_data_class
+
+    data_class, _ = declared_data_class(GOLDEN)
+    return build_records(load_rows(GOLDEN), data_class=data_class)
+
+
 @pytest.fixture(scope="module")
 def records():
-    from benchmarks.dataset import load_rows
-
-    return build_records(load_rows(GOLDEN))
+    return _golden_records()
 
 
 def test_every_row_is_unscorable(records):
@@ -82,9 +88,23 @@ def test_missing_categories_are_reported_not_faked(records):
 
 
 def test_build_is_deterministic(records):
+    assert _golden_records() == records
+
+
+def test_classified_synthetic_source_carries_the_manifest_class(records):
+    from benchmarks.provenance import SYNTHETIC_DATA_CLASS, declared_data_class
+
+    assert declared_data_class(GOLDEN)[0] == SYNTHETIC_DATA_CLASS
+    assert records
+    assert all(record["_data_class"] == SYNTHETIC_DATA_CLASS for record in records)
+
+
+def test_build_records_without_a_class_omits_data_class():
     from benchmarks.dataset import load_rows
 
-    assert build_records(load_rows(GOLDEN)) == records
+    records = build_records(load_rows(GOLDEN))
+    assert records
+    assert all("_data_class" not in record for record in records)
 
 
 def test_category_assignment_does_not_invent_a_category():
@@ -119,3 +139,42 @@ def test_cli_writes_a_package_that_is_unscorable(tmp_path):
     rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert rows
     assert all(row["scorable"] is False for row in rows)
+    assert all(row["_data_class"] == "SYNTHETIC" for row in rows)
+
+
+def test_cli_unclassified_source_gets_no_data_class(tmp_path):
+    source = tmp_path / "operator-corpus.jsonl"
+    source.write_text(
+        json.dumps(
+            {
+                "question": "化妆品备案需要哪些材料？",
+                "answer": "fixture answer",
+                "contexts": ["fixture context"],
+                "ground_truth": "fixture ground truth",
+                "business_type": "regulation",
+                "difficulty": "easy",
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    out = tmp_path / "wp.jsonl"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts/validation/build_annotation_workpackage.py"),
+            "--dataset",
+            str(source),
+            "--out",
+            str(out),
+            "--markdown",
+            str(tmp_path / "wp.md"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert rows
+    assert all("_data_class" not in row for row in rows)

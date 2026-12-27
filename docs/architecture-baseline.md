@@ -100,7 +100,9 @@ flowchart TB
   subgraph STORES["有状态依赖"]
     QD[("Qdrant<br/>文本 + 图像向量")]
     ES[("Elasticsearch<br/>cosmetics_docs · BM25")]
-    RD[("Redis<br/>会话 · L2 缓存 · 限流 · 审计流")]
+    RD[("Redis<br/>会话 · L2 缓存 · 限流 · 有界审计缓冲")]
+    ID[("SQLite<br/>单实例身份 / RBAC authority")]
+    AUDIT[("Persistent local filesystem<br/>daily JSONL audit authority")]
     VLLM["vLLM endpoints<br/>gpu1.models.vllm_4b · gpu0.models.gen_14b"]
   end
 
@@ -129,7 +131,9 @@ flowchart TB
   CACHE --> RD
   AUTH --> RD
   GEN --> VLLM
-  OUT -->|"结构化审计"| RD
+  OUT -->|"critical audit: fsync first"| AUDIT
+  OUT -.->|"best-effort bounded buffer"| RD
+  AUTH --> ID
   OUT -.->|"rag_* metrics"| METRICS
 
   PROC -.->|"BGE / CLIP 向量"| QD
@@ -139,7 +143,7 @@ flowchart TB
   API -.->|"可选 span hooks"| OTEL
 ```
 
-读图约定：`CACHE`/`AUTH`/`OUT` 指向 Redis 的边表示**状态依赖**（会话、L2 缓存、限流计数、审计流），不是独立服务调用；`OUT` 的 `rag_* metrics` 只落在 `MetricsCollector` 并由 `/api/metrics` 暴露给外部 Prometheus，不写入 Qdrant/Elasticsearch/vLLM。Prometheus、Grafana 与 OTLP backend 是外部/可选依赖；此图不表示它们在本仓库中默认运行或已完成闭环。评测工具为离线路径，只有显式 benchmark 执行器会调用真实检索代码。`OFFLINE` 到存储的虚线表示**离线写入**方向，与在线召回互不依赖。`vLLM endpoints` 是配置里的两个端点键，其真实 GPU 部署为 `PENDING`。`/api/continuation` 明确返回 HTTP 501 `Not Implemented`，前端不调用且不属于当前业务链路（见 [user guide](user-guide.md)）。
+读图约定：`CACHE`/`AUTH` 指向 Redis 的边表示会话、L2 缓存与限流状态；关键动作审计以持久挂载的每日 JSONL 为本地权威，Redis Stream 仅作有界、可淘汰缓冲。工业模式关键审计落盘失败时拒绝继续该操作；普通查询审计为 best-effort。SQLite 是单实例身份权威，不支持共享文件多副本。`OUT` 的 `rag_* metrics` 只落在 `MetricsCollector` 并由 `/api/metrics` 暴露给外部 Prometheus，不写入 Qdrant/Elasticsearch/vLLM。Prometheus、Grafana 与 OTLP backend 是外部/可选依赖；此图不表示它们在本仓库中默认运行或已完成闭环。评测工具为离线路径，只有显式 benchmark 执行器会调用真实检索代码。`OFFLINE` 到存储的虚线表示**离线写入**方向，与在线召回互不依赖。`vLLM endpoints` 是配置里的两个端点键，其真实 GPU 部署为 `PENDING`。`/api/continuation` 明确返回 HTTP 501 `Not Implemented`，前端不调用且不属于当前业务链路（见 [user guide](user-guide.md)）。
 
 默认联调入口是 FastAPI 单体后端和 React 前端。仓库中的微服务目录（`api-gateway/`、`retrieval-service/`、`generation-service/`、`monitoring-service/`、`cache-service/`、`rewrite-service/`）属于保留能力，尚不能替代当前单体主线来回答“现有系统架构”，也不代表已与当前前端完成端到端生产验证。
 
@@ -250,7 +254,7 @@ RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 Cr
 | 能力 | 实现位置 | 说明 |
 |---|---|---|
 | Prometheus 指标端点 | `api/routes.py` → `monitoring/otel_tracer.py::MetricsCollector` | `/api/metrics` 暴露 `rag_*` series；`/api/stats` 暴露计算字段 |
-| 结构化企业动作审计 | `common/audit.py` | 统一 9 字段 schema、强制脱敏、request_id 关联、Redis Stream + 每日 JSONL |
+| 结构化企业动作审计 | `common/audit.py` | 统一 9 字段 schema、强制脱敏、request_id 关联、持久 JSONL authority + 有界 Redis Stream buffer |
 | 性能产物框架 | `benchmarks/performance.py`、`artifacts/performance/` | 七文件契约；未测量即 `null`，绝不写 `0`；状态由实际观测推导 |
 | Prometheus 告警规则 | `monitoring/prometheus/alerts.yml` | 6 条规则，只引用真实 emit 的 series |
 | Grafana 仪表盘 JSON | `monitoring/grafana/dashboards/rag-overview.json` | 10 个面板，只用真实指标 |

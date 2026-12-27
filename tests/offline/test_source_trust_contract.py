@@ -748,13 +748,34 @@ class TestNoSilentAutoPromotion:
             note="vendor dossier checked",
         )
 
-        assert len(recorded) == 1
-        event = recorded[0]
+        assert len(recorded) == 2
+        assert recorded[0]["outcome"] == audit_module.OUTCOME_STARTED
+        event = recorded[1]
         assert event["action"] == audit_module.ACTION_SOURCE_TRUST_DECISION
         assert event["actor_id"] == "steward@corp"
         assert event["resource_id"] == "imports/vendor.txt"
         assert event["metadata"]["approval_status"] == APPROVAL_APPROVED
         assert POISONED_TEXT not in repr(event)
+
+    def test_approval_is_not_persisted_when_durable_started_audit_fails(self, tmp_path, monkeypatch):
+        from common import audit as audit_module
+
+        def fail_started_event(**kwargs):
+            assert kwargs["outcome"] == audit_module.OUTCOME_STARTED
+            raise OSError("durable audit unavailable")
+
+        monkeypatch.setattr(audit_module, "audit_event", fail_started_event)
+        registry = TrustRegistry(tmp_path / "trust.sqlite3")
+
+        with pytest.raises(OSError, match="durable audit unavailable"):
+            registry.decide(
+                "imports/vendor.txt",
+                content_hash="abc123",
+                approval_status=APPROVAL_APPROVED,
+                actor="steward@corp",
+            )
+
+        assert registry.get("imports/vendor.txt") is None
 
 
 # ── 8. existing epoch / seal / manual-activation behaviour ──────────────────

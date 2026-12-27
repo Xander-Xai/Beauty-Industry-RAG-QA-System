@@ -80,12 +80,14 @@ _BOUNDARY_POLICY_FILES = frozenset(
     }
 )
 
-#: Documents whose job is to *report* career material rather than contain any:
-#: the audit backlog names what was removed and why it needs review, exactly as
-#: the provenance statement does. They are exempt from the two career checks
-#: only — the credential, third-party identity, fabricated-authority, manifest
-#: and link checks still read them, so a leaked key in either would still fail.
-_CAREER_POLICY_FILES = _BOUNDARY_POLICY_FILES | frozenset({"docs/finalization/DATA_REVIEW_BACKLOG.md"})
+#: Documents whose job is to *report* career material or state the publication
+#: boundary rather than contain career artefacts. Agent instruction files must
+#: name prohibited content so agents can avoid publishing it. These paths are
+#: exempt from the two career checks only — credential, third-party identity,
+#: fabricated-authority, manifest and link checks still apply where scannable.
+_CAREER_POLICY_FILES = _BOUNDARY_POLICY_FILES | frozenset(
+    {"docs/finalization/DATA_REVIEW_BACKLOG.md", "AGENTS.md", "CLAUDE.md"}
+)
 
 #: Files that legitimately carry long lists of literal identifiers: lockfiles pin
 #: package names, and the repo's own guard tests assert on pattern text.

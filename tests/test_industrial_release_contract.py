@@ -63,6 +63,28 @@ def test_industrial_boot_rejects_development_identity(monkeypatch):
         validate_industrial_startup({"deployment_mode": "development", "auth": {"dev_mode": True}})
 
 
+def test_active_epoch_admission_rejects_missing_seal_markers(monkeypatch):
+    import qdrant_client
+
+    from common.release_contract import require_sealed_epoch
+
+    class EmptyQdrant:
+        def retrieve(self, **_kwargs):
+            return []
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(qdrant_client, "QdrantClient", lambda **_kwargs: EmptyQdrant())
+    config = {
+        "qdrant": {"host": "127.0.0.1", "port": 6333},
+        "embedding": {"text": {"collection": "text"}, "image_clip": {"collection": "image"}},
+    }
+
+    with pytest.raises(RuntimeError, match="not fully sealed"):
+        require_sealed_epoch(config, "candidate")
+
+
 def test_industrial_session_cannot_fallback_to_process_memory(monkeypatch):
     from core import pipeline_context
 

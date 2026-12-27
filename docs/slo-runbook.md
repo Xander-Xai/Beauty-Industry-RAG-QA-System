@@ -606,10 +606,14 @@ Recorded actions: `auth.login.success`, `auth.login.failure`,
 There is deliberately **no** `knowledge.epoch.activate` event: this repository
 has no activate endpoint, so emitting one would imply an API that does not exist.
 
-**Retention and export.** Events are written to Redis Stream (`audit:events`,
-capped at 10000 entries) and to daily JSONL files under `logs/audit/`, plus a
-structured stdout line on the `audit` logger. A production deployment forwards
-that stream to its SIEM; this repository does not implement log shipping.
+**Retention and export.** Critical events are written first to the persistent
+daily JSONL authority under `RAG_AUDIT_DIR` (or `logs/audit/` locally), with
+process locking and `fsync`. Redis Stream (`audit:events`, capped at 10000
+entries with a 30-day idle expiry refreshed on writes) is only a bounded buffer,
+plus a
+structured stdout line on the `audit` logger. A production deployment archives
+the JSONL authority and may forward structured stdout/Redis events to a SIEM;
+this repository does not implement log shipping or immutable archive storage.
 
 **Secret handling.** Every event passes through redaction before it is written, so
 passwords, tokens, `Authorization` headers and API keys are replaced with

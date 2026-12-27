@@ -259,6 +259,10 @@ class ElasticsearchWriter:
         response = self.client.search(index=self.index_name, query=query, size=0, track_total_hits=True)
         return int(response["hits"]["total"]["value"])
 
+    def refresh(self) -> None:
+        """Make completed staging writes visible before cross-store validation."""
+        self.client.indices.refresh(index=self.index_name)
+
     def _existing_ids(self, doc_id: str, doc_version_epoch: str) -> list[str]:
         query = {
             "bool": {

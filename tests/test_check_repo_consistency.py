@@ -1047,6 +1047,18 @@ def test_canonical_docs_include_validation_and_benchmark_contract():
     assert "artifacts/benchmarks/README.md" in relative
 
 
+def test_canonical_docs_include_agents_and_adr_docs():
+    """Nested agent and ADR markdown must stay under the consistency guard."""
+    from scripts.check_repo_consistency import CANONICAL_DOCS
+
+    relative = {str(path.relative_to(Path.cwd())) for path in CANONICAL_DOCS}
+    agent_docs = sorted(Path("docs/agents").glob("*.md"))
+    adr_docs = sorted(Path("docs/adr").glob("*.md"))
+    assert agent_docs and adr_docs
+    for path in [*agent_docs, *adr_docs]:
+        assert str(path) in relative, f"{path} must be included in CANONICAL_DOCS"
+
+
 def test_forbidden_evidence_claims_flag_unevidenced_results():
     assert forbidden_evidence_claims("The retrieval benchmark reports Recall@10 = 0.87.")
     assert forbidden_evidence_claims("HitRate@5: 0.61 is the measured result.")

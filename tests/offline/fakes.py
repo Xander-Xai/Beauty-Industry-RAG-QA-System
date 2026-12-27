@@ -25,6 +25,11 @@ class _FakeIndices:
     def get_mapping(self, index: str):
         return {index: {"mappings": self._store[index]["mappings"]}}
 
+    def refresh(self, index: str):
+        if index not in self._store:
+            raise KeyError(index)
+        return {"_shards": {"successful": 1}}
+
 
 class FakeElasticsearchClient:
     """Tiny subset of the elasticsearch client used by ElasticsearchWriter."""

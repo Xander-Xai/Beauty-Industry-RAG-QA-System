@@ -257,6 +257,14 @@
     "evidence_gate": {
       "weights": { "w1": 0.4, "w2": 0.2, "w3": 0.2, "w4": 0.2 },
       "thresholds": { "high_confidence": 0.75, "low_confidence": 0.55, "reject": 0.3 }
+    },
+    "_injection_scan_comment": "检索证据注入信号扫描（retrieval/injection_scan.py）。阈值为启发式先验，不是标注集测量值。downweight_threshold 高于最重的单个签名权重（0.45），quarantine_threshold 高于最轻的两个签名之和（0.70），因此默认配置下单签名命中只产生 audit flag；refuse_enabled 默认 false，一个误报不应把正常用户挡在门外。要真正改变检索结果必须显式下调阈值。",
+    "injection_scan": {
+      "downweight_threshold": 0.50,
+      "quarantine_threshold": 0.75,
+      "refuse_threshold": 0.90,
+      "downweight_factor": 0.25,
+      "refuse_enabled": false
     }
   },
   "generation": {
