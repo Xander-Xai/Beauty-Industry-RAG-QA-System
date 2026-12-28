@@ -45,7 +45,7 @@ def test_reduced_path_mapping_preserves_simple_query_topology():
     manager._recall_rewrite_variants = lambda *args, **kwargs: called.append("rewrite_variants") or []
     manager._recall_es_fallback = lambda *args, **kwargs: []
 
-    results, agreement = manager.execute(
+    outcome = manager.execute(
         query="法规限量查询",
         query_embedding=np.array([0.1]),
         user_role_mask=0,
@@ -59,8 +59,8 @@ def test_reduced_path_mapping_preserves_simple_query_topology():
         on_degradation=lambda paths: degraded_paths.extend(paths),
     )
 
-    assert results == []
-    assert isinstance(agreement, float)
+    assert outcome.results == []
+    assert isinstance(outcome.agreement_score, float)
     assert called.count("dense_bge") == 1
     assert called.count("bm25_es") == 1
     assert "clip_visual" not in called

@@ -162,7 +162,7 @@ def test_parallel_recall_fallback_requires_permission_scoped_search():
     manager._rewrite_variants_retriever = None
     manager.max_workers = 1
 
-    results, _ = manager.execute(
+    outcome = manager.execute(
         query="policy",
         query_embedding=[0.1],
         user_role_mask=1,
@@ -177,7 +177,7 @@ def test_parallel_recall_fallback_requires_permission_scoped_search():
     )
 
     assert manager._bm25_retriever.fallback_context == (1, 1)
-    assert all(result.doc_id != "fallback-secret" for result in results)
+    assert all(result.doc_id != "fallback-secret" for result in outcome.results)
 
 
 def test_parallel_recall_filters_every_channel_before_fusion():
@@ -208,7 +208,7 @@ def test_parallel_recall_filters_every_channel_before_fusion():
     manager._rewrite_variants_retriever = None
     manager.max_workers = 2
 
-    results, _ = manager.execute(
+    outcome = manager.execute(
         query="policy",
         query_embedding=np.array([0.1]),
         user_role_mask=1,
@@ -222,7 +222,7 @@ def test_parallel_recall_filters_every_channel_before_fusion():
         },
     )
 
-    assert {result.doc_id for result in results} == {"allowed", "public"}
+    assert {result.doc_id for result in outcome.results} == {"allowed", "public"}
 
 
 def test_bm25_filter_always_enforces_department_and_rejects_bad_identity():

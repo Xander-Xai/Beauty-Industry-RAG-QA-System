@@ -27,6 +27,7 @@ identifier appears in this module at all, and
 ``tests/test_mock_generator.py`` fixes the disclosure contract on the output.
 See ``DATA_PROVENANCE.md`` §4.
 """
+
 import json
 import os
 import random
@@ -61,9 +62,21 @@ DEMO_DEFINITION = "本术语为本仓库虚构的示例占位定义，仅用于�
 #: Generic chemistry taxonomy. These are product categories, not regulatory
 #: classifications, so they carry no limit and no authority.
 INGREDIENT_CATEGORIES = [
-    "保湿剂", "乳化剂", "防腐剂", "香精", "表面活性剂",
-    "增稠剂", "抗氧化剂", "紫外线吸收剂", "着色剂", "调理剂",
-    "美白成分", "抗衰老成分", "舒缓成分", "去角质成分", "收敛剂",
+    "保湿剂",
+    "乳化剂",
+    "防腐剂",
+    "香精",
+    "表面活性剂",
+    "增稠剂",
+    "抗氧化剂",
+    "紫外线吸收剂",
+    "着色剂",
+    "调理剂",
+    "美白成分",
+    "抗衰老成分",
+    "舒缓成分",
+    "去角质成分",
+    "收敛剂",
 ]
 
 ROLE_MAP = {"admin": 0x01, "rd": 0x02, "quality": 0x04, "regulation": 0x08, "sales": 0x10}
@@ -76,14 +89,32 @@ DEPT_MAP = {"研发部": 0x01, "品质部": 0x02, "法规部": 0x04, "销售部"
 TYPICAL_INGREDIENTS = [
     {"code": "DEMO-ACT-01", "cn": "示例保湿剂 A", "cas": "000-00-0", "limit": "≤0.90%（w/w）", "safety": "示例安全"},
     {"code": "DEMO-ACT-02", "cn": "示例保湿剂 B", "cas": "000-00-0", "limit": "≤1.20%（w/w）", "safety": "示例安全"},
-    {"code": "DEMO-ACT-03", "cn": "示例去角质剂 C", "cas": "000-00-0", "limit": "≤2.00%（w/w，驻留）", "safety": "示例限用"},
+    {
+        "code": "DEMO-ACT-03",
+        "cn": "示例去角质剂 C",
+        "cas": "000-00-0",
+        "limit": "≤2.00%（w/w，驻留）",
+        "safety": "示例限用",
+    },
     {"code": "DEMO-ACT-04", "cn": "示例维生素类 D", "cas": "000-00-0", "limit": "≤0.30%（w/w）", "safety": "示例限用"},
     {"code": "DEMO-ACT-05", "cn": "示例提亮剂 E", "cas": "000-00-0", "limit": "≤1.50%（w/w）", "safety": "示例安全"},
     {"code": "DEMO-ACT-06", "cn": "示例提亮剂 F", "cas": "000-00-0", "limit": "≤2.00%（w/w）", "safety": "示例限用"},
     {"code": "DEMO-ACT-07", "cn": "示例抗菌剂 G", "cas": "000-00-0", "limit": "禁用（示例）", "safety": "示例禁用"},
     {"code": "DEMO-ACT-08", "cn": "示例交联剂 H", "cas": "000-00-0", "limit": "禁用（示例）", "safety": "示例禁用"},
-    {"code": "DEMO-ACT-09", "cn": "示例重金属示踪 I", "cas": "000-00-0", "limit": "≤10 mg/kg（示例）", "safety": "示例限用"},
-    {"code": "DEMO-ACT-10", "cn": "示例重金属示踪 J", "cas": "000-00-0", "limit": "≤1 mg/kg（示例）", "safety": "示例限用"},
+    {
+        "code": "DEMO-ACT-09",
+        "cn": "示例重金属示踪 I",
+        "cas": "000-00-0",
+        "limit": "≤10 mg/kg（示例）",
+        "safety": "示例限用",
+    },
+    {
+        "code": "DEMO-ACT-10",
+        "cn": "示例重金属示踪 J",
+        "cas": "000-00-0",
+        "limit": "≤1 mg/kg（示例）",
+        "safety": "示例限用",
+    },
 ]
 
 #: Invented product archetypes. ``key_ingredients`` reference the
@@ -138,14 +169,23 @@ class MockDataGenerator:
             filepath = os.path.join(out_dir, f"{doc_id}.txt")
             with open(filepath, "w", encoding="utf-8") as f:
                 f.write(f"{SYNTHETIC_DATA_NOTICE}\n\n# {title}\n\n{content}")
-            self._metadata.append({
-                "doc_id": doc_id, "doc_type": "regulation", "file_path": filepath,
-                "title": title, "law_id": code, "system": sys_info["code"],
-                "data_class": "SYNTHETIC", "disclaimer": SYNTHETIC_DATA_NOTICE,
-                "carries_real_regulatory_claims": False,
-                "role_mask": _random_role_mask(), "dept_mask": _random_dept_mask(),
-                "doc_version_epoch": "20260601_01", "status": "active",
-            })
+            self._metadata.append(
+                {
+                    "doc_id": doc_id,
+                    "doc_type": "regulation",
+                    "file_path": filepath,
+                    "title": title,
+                    "law_id": code,
+                    "system": sys_info["code"],
+                    "data_class": "SYNTHETIC",
+                    "disclaimer": SYNTHETIC_DATA_NOTICE,
+                    "carries_real_regulatory_claims": False,
+                    "role_mask": _random_role_mask(),
+                    "dept_mask": _random_dept_mask(),
+                    "doc_version_epoch": "20260601_01",
+                    "status": "active",
+                }
+            )
 
     def generate_ingredients(self, count: int = 500):
         filepath = os.path.join(self.output_dir, "ingredients.jsonl")
@@ -154,23 +194,32 @@ class MockDataGenerator:
                 base = TYPICAL_INGREDIENTS[i % len(TYPICAL_INGREDIENTS)]
                 ingredient = {
                     "ingredient_id": _generate_doc_id("ing", i),
-                    "act_code": base["code"], "cn_name": base["cn"],
+                    "act_code": base["code"],
+                    "cn_name": base["cn"],
                     "cas_number": base["cas"],
                     "category": random.choice(INGREDIENT_CATEGORIES),
                     "safety_info": {"level": base["safety"], "limit": base["limit"]},
-                    "data_class": "SYNTHETIC", "disclaimer": SYNTHETIC_DATA_NOTICE,
+                    "data_class": "SYNTHETIC",
+                    "disclaimer": SYNTHETIC_DATA_NOTICE,
                     "carries_real_regulatory_claims": False,
-                    "role_mask": _random_role_mask(), "dept_mask": _random_dept_mask(),
+                    "role_mask": _random_role_mask(),
+                    "dept_mask": _random_dept_mask(),
                 }
                 f.write(json.dumps(ingredient, ensure_ascii=False) + "\n")
-                self._metadata.append({
-                    "doc_id": ingredient["ingredient_id"], "doc_type": "ingredient",
-                    "title": f"{ingredient['cn_name']} ({ingredient['act_code']})",
-                    "ingredient_id": ingredient["ingredient_id"],
-                    "data_class": "SYNTHETIC", "carries_real_regulatory_claims": False,
-                    "role_mask": ingredient["role_mask"], "dept_mask": ingredient["dept_mask"],
-                    "doc_version_epoch": "20260601_01", "status": "active",
-                })
+                self._metadata.append(
+                    {
+                        "doc_id": ingredient["ingredient_id"],
+                        "doc_type": "ingredient",
+                        "title": f"{ingredient['cn_name']} ({ingredient['act_code']})",
+                        "ingredient_id": ingredient["ingredient_id"],
+                        "data_class": "SYNTHETIC",
+                        "carries_real_regulatory_claims": False,
+                        "role_mask": ingredient["role_mask"],
+                        "dept_mask": ingredient["dept_mask"],
+                        "doc_version_epoch": "20260601_01",
+                        "status": "active",
+                    }
+                )
 
     def generate_formulas(self, count: int = 250):
         filepath = os.path.join(self.output_dir, "formulas.jsonl")
@@ -181,18 +230,30 @@ class MockDataGenerator:
                     "formula_id": _generate_doc_id("fml", i),
                     "name": f"{base['name']} v{random.randint(1, 5)}",
                     "category": base["category"],
-                    "ingredients": [{"name": ing, "percentage": round(random.uniform(0.1, 15.0), 2)} for ing in base["key_ingredients"]],
-                    "data_class": "SYNTHETIC", "carries_real_regulatory_claims": False,
-                    "role_mask": _random_role_mask(), "dept_mask": _random_dept_mask(),
+                    "ingredients": [
+                        {"name": ing, "percentage": round(random.uniform(0.1, 15.0), 2)}
+                        for ing in base["key_ingredients"]
+                    ],
+                    "data_class": "SYNTHETIC",
+                    "carries_real_regulatory_claims": False,
+                    "role_mask": _random_role_mask(),
+                    "dept_mask": _random_dept_mask(),
                 }
                 f.write(json.dumps(formula, ensure_ascii=False) + "\n")
-                self._metadata.append({
-                    "doc_id": formula["formula_id"], "doc_type": "formula",
-                    "title": formula["name"], "category": formula["category"],
-                    "data_class": "SYNTHETIC", "carries_real_regulatory_claims": False,
-                    "role_mask": formula["role_mask"], "dept_mask": formula["dept_mask"],
-                    "doc_version_epoch": "20260601_01", "status": "active",
-                })
+                self._metadata.append(
+                    {
+                        "doc_id": formula["formula_id"],
+                        "doc_type": "formula",
+                        "title": formula["name"],
+                        "category": formula["category"],
+                        "data_class": "SYNTHETIC",
+                        "carries_real_regulatory_claims": False,
+                        "role_mask": formula["role_mask"],
+                        "dept_mask": formula["dept_mask"],
+                        "doc_version_epoch": "20260601_01",
+                        "status": "active",
+                    }
+                )
 
     def generate_metadata(self):
         metadata_path = os.path.join(self.output_dir, "metadata.jsonl")
@@ -245,8 +306,11 @@ class MockDataGenerator:
 
 if __name__ == "__main__":
     import sys
+
     output = sys.argv[1] if len(sys.argv) > 1 else "data/mock_data"
     gen = MockDataGenerator(output_dir=output)
     result = gen.generate_all()
-    print(f"Mock 数据生成完成: 法规 {result['regulations']} 份, 成分 {result['ingredients']} 条, 配方 {result['formulas']} 个")
+    print(
+        f"Mock 数据生成完成: 法规 {result['regulations']} 份, 成分 {result['ingredients']} 条, 配方 {result['formulas']} 个"
+    )
     print(SYNTHETIC_DATA_NOTICE)

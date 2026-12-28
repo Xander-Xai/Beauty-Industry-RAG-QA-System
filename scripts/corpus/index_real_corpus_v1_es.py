@@ -502,7 +502,15 @@ def run(
     if client is None:
         from elasticsearch import Elasticsearch
 
-        client = Elasticsearch(args.host, request_timeout=30)
+        # Authentication follows the same contract as the retrieval path
+        # (``retrieval/bm25_retriever.py``): the credentials come from the
+        # environment, never from a committed configuration file.
+        client_kwargs: dict = {"request_timeout": 30}
+        es_user = os.environ.get("ELASTICSEARCH_USERNAME", "")
+        es_password = os.environ.get("ELASTICSEARCH_PASSWORD", "")
+        if es_user:
+            client_kwargs["basic_auth"] = (es_user, es_password)
+        client = Elasticsearch(args.host, **client_kwargs)
     info = client.info()
     resolve_profile(args.index, args.profile)
 
