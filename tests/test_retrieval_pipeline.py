@@ -79,7 +79,7 @@ class TestParallelRecallExecute:
     @patch("retrieval.parallel_recall.log_audit_event")
     @patch("retrieval.parallel_recall.get_config_dict")
     def test_execute_returns_merged_results(self, mock_config, mock_audit, mock_filter):
-        """execute() 应合并多路召回结果并返回 (results, agreement_score)。"""
+        """execute() 应合并多路召回结果并返回含 results/agreement_score 的 ParallelRecallOutcome。"""
         mock_config.return_value = {
             "retrieval": {"parallel_paths": self._default_top_k()},
             "knowledge_version_epoch": "20260607_00",
@@ -99,7 +99,7 @@ class TestParallelRecallExecute:
         # mock clip retriever (disable to simplify — use_clip=False)
 
         query_emb = np.random.rand(768).astype(np.float32)
-        results, score = mgr.execute(
+        outcome = mgr.execute(
             query="烟酰胺浓度",
             query_embedding=query_emb,
             user_role_mask=0xFF,
@@ -107,6 +107,7 @@ class TestParallelRecallExecute:
             use_clip=False,
             top_k_per_path=self._default_top_k(),
         )
+        results, score = outcome.results, outcome.agreement_score
 
         assert len(results) >= 3  # d1, d2, d3
         doc_ids = {r.doc_id for r in results}
@@ -133,7 +134,7 @@ class TestParallelRecallExecute:
         ]
 
         query_emb = np.random.rand(768).astype(np.float32)
-        results, score = mgr.execute(
+        outcome = mgr.execute(
             query="test",
             query_embedding=query_emb,
             user_role_mask=0,
@@ -141,6 +142,7 @@ class TestParallelRecallExecute:
             use_clip=False,
             top_k_per_path=self._default_top_k(),
         )
+        results = outcome.results
         # bm25 路应返回结果
         assert len(results) >= 1
 
@@ -165,7 +167,7 @@ class TestParallelRecallExecute:
         mgr._clip_retriever.search.side_effect = Exception("GPU timeout")
 
         query_emb = np.random.rand(768).astype(np.float32)
-        results, score = mgr.execute(
+        outcome = mgr.execute(
             query="test",
             query_embedding=query_emb,
             user_role_mask=0,
@@ -174,6 +176,7 @@ class TestParallelRecallExecute:
             clip_top_k=20,
             top_k_per_path=top_k,
         )
+        results = outcome.results
         # 即使 CLIP 失败，dense 路仍应返回
         assert any(r.doc_id == "d1" for r in results)
 

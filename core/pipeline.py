@@ -19,7 +19,7 @@ import time
 
 from common.audit import log_audit_event
 from common.config import get_config_dict
-from common.release_contract import filter_release_candidates, industrial_enabled
+from common.release_contract import filter_release_candidates, graph_capability_enabled, industrial_enabled
 from core.exceptions import InfrastructureError
 from retrieval.injection_scan import DOWNWEIGHT, FLAG, QUARANTINE, REFUSE
 
@@ -360,6 +360,7 @@ class OnlineRAGPipeline:
                 # ⑧ 并行多路召回（PRD §7.1）
                 # PRD §4.3: 简单 query（60-70%）仅走 BGE+BM25 两路；复杂 query 走完整四路
                 t_recall = time.time()
+                recall_outcome = None
                 with tracer.trace("parallel_recall") if tracer else contextlib.nullcontext():
                     recall_top_k = dict(config["retrieval"]["parallel_paths"])
                     if not is_complex:
@@ -371,6 +372,17 @@ class OnlineRAGPipeline:
                             recall_top_k[path_key] = {**recall_top_k[path_key], "top_k": 300}
                     if clip_use and "clip_visual" in recall_top_k:
                         recall_top_k["clip_visual"] = {**recall_top_k["clip_visual"], "top_k": clip_top_k}
+
+                    # 图谱检索路：只在本次问题确实被判定为实体/关系/多跳/法规影响
+                    # 类问题时启用；普通文档问答保持原有路径不变。
+                    graph_decision = self._decide_graph_path(ctx)
+                    if graph_decision is not None and "graph_retrieval" in recall_top_k:
+                        recall_top_k["graph_retrieval"] = {
+                            **recall_top_k["graph_retrieval"],
+                            "enabled": True,
+                        }
+                        ctx.graph_query_type = graph_decision.query_type.value
+
                     rrf_weights = self._build_rrf_weights(
                         business_type=business_type,
                         is_visual_relevant=clip_use and clip_top_k > 20,
@@ -384,7 +396,7 @@ class OnlineRAGPipeline:
                         else:
                             ctx.fallback_reason = reason
 
-                    ctx.recall_results, ctx.retrieval_agreement_score = self.parallel_recall.execute(
+                    recall_outcome = self.parallel_recall.execute(
                         query=ctx.rewrite_result.rewritten_query,
                         query_embedding=query_embedding,
                         user_role_mask=ctx.user_role_mask,
@@ -395,10 +407,28 @@ class OnlineRAGPipeline:
                         rrf_weights=rrf_weights,
                         on_degradation=_mark_recall_degraded,
                     )
+                    ctx.recall_results = recall_outcome.results
+                    ctx.retrieval_agreement_score = recall_outcome.agreement_score
                 ctx.recall_results = filter_release_candidates(
                     ctx.recall_results, config.get("knowledge_version_epoch", "default")
                 )
                 ctx.record_timing("parallel_recall", (time.time() - t_recall) * 1000)
+
+                # 图谱检索的类型化结果：它与扁平召回列表分开保存，CrossEncoder
+                # 的排序不会覆盖或丢弃图谱事实与规则判定。
+                #
+                # 该结果来自本次 execute() 的返回值，不来自召回管理器的共享实例
+                # 属性：管理器是进程级单例、同时服务多个请求，共享实例属性会让
+                # 上一个请求的图谱事实被下一个请求读到（权限泄露），并发时还会
+                # 互相串扰。未启用图谱路的请求这里恒为 None，不存在残留结果。
+                graph_result = recall_outcome.graph_result if recall_outcome is not None else None
+                if graph_result is not None:
+                    ctx.graph_result = graph_result
+                    if getattr(graph_result, "degraded", False):
+                        self._mark_graph_degraded(
+                            ctx,
+                            f"graph_retrieval_degraded:{getattr(graph_result, 'degraded_reason', '') or 'retrieval_degraded'}",
+                        )
 
                 # PRD §12: Track CLIP sync timeout
                 ctx.clip_sync_timeout = clip_use and not any(r.source == "clip_visual" for r in ctx.recall_results)
@@ -781,6 +811,47 @@ class OnlineRAGPipeline:
         }
         return hashlib.sha256(json.dumps(scoped, sort_keys=True).encode()).hexdigest()
 
+    @staticmethod
+    def _mark_graph_degraded(ctx, reason: str) -> None:
+        ctx.degraded = True
+        existing = ctx.fallback_reason or ""
+        if reason not in existing:
+            ctx.fallback_reason = f"{existing};{reason}" if existing else reason
+
+    def _decide_graph_path(self, ctx):
+        """Decide whether this request should use the graph retrieval path.
+
+        The decision is deliberately conservative. The graph path is used only
+        when
+
+        * the graph capability is enabled in the configuration, and
+        * the graph database is reachable, and
+        * the question links to at least one entity that exists in the graph.
+
+        A question that does not link to an entity keeps the existing
+        retrieval path untouched. A graph-store outage is recorded as a
+        request degradation so the shared answer cache is bypassed.
+        """
+        if not graph_capability_enabled(config):
+            return None
+        try:
+            manager = self.parallel_recall
+            retriever = manager.graph_retriever
+            decision = retriever.route(ctx.rewrite_result.rewritten_query)
+        except Exception as exc:
+            logger.debug(f"graph path unavailable, keeping the document path: {exc}")
+            self._mark_graph_degraded(ctx, f"graph_retrieval_unavailable:{type(exc).__name__}")
+            return None
+        if decision.degraded:
+            self._mark_graph_degraded(
+                ctx,
+                f"graph_retrieval_degraded:{decision.degraded_reason or 'route_degraded'}",
+            )
+            return None
+        if not decision.uses_graph:
+            return None
+        return decision
+
     def _build_clip_filter(self, ctx):
         """构建 CLIP 异步召回的 Qdrant Filter（与文本一致遵循 active epoch）"""
         from auth.bitmask_rbac import build_qdrant_image_filter
@@ -1137,6 +1208,7 @@ class OnlineRAGPipeline:
             "bm25_es": base.get("bm25_es", text_weight),
             "clip_visual": base.get("clip_visual", base.get("w_clip", 1.0)),
             "rewrite_variants": base.get("rewrite_variants", text_weight),
+            "graph_retrieval": base.get("graph_retrieval", base.get("graph", text_weight)),
         }
         if business_type == "regulation":
             weights["bm25_es"] = 1.5

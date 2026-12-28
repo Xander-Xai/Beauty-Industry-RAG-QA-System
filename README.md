@@ -81,7 +81,8 @@ flowchart TB
 | 领域 | 关键能力 | 核心入口 | 当前证据等级 |
 |---|---|---|---|
 | **多模态离线工程** | PDF/DOCX/XLSX/文本/图片解析、切分、文本/图像向量化、epoch 封存与来源审批门禁（`Source Trust Registry`） | `offline/` · `run_offline.py` | `REPO_VERIFIED`（真实 OCR/CLIP/Airflow `PENDING`） |
-| **混合检索与重排** | 动态 2–4 路召回（BGE / BM25 / Rewrite / CLIP）、单一加权 RRF 入口、BiEncoder 宽召回与双 CrossEncoder 接线 | `retrieval/` · `router/` | BM25：`LOCAL_REAL_VALIDATION`；Dense/Hybrid/CE：`PENDING` |
+| **混合检索与重排** | 动态 2–4 路召回（BGE / BM25 / Rewrite / CLIP）、单一加权 RRF 入口、BiEncoder 宽召回与双 CrossEncoder 接线 | `retrieval/` · `router/` | BM25：`LOCAL_REAL_VALIDATION`；Dense/Hybrid：`n=27` 基线（非显著）；CE：`PENDING` |
+| **知识图谱与法规规则（默认关闭）** | YAML 领域语义 schema（12 实体 / 12 关系，非 RDF/OWL）、Neo4j 717 节点 / 832 关系、精确 `Decimal` 五值规则引擎（`PASS`/`FAIL`/`UNKNOWN`/`NOT_APPLICABLE`/`CONFLICT`）；`graph.enabled` 与工业 profile 均默认关闭 | `ontology/` · `knowledge_graph/` · `rules/` · `retrieval/graph_retriever.py` | 工程机制验证（`requirements-graph.txt` 隔离；签署后实跑 `NOT_RUN`） |
 | **证据与拒答门禁** | 生成前 Evidence Gate、生成后 Answer Gate、PR #198 检索侧字面量注入签名扫描（flag / downweight / quarantine / 可选 refuse，命中不写共享缓存） | `core/pipeline.py` · `retrieval/injection_scan.py` | `REPO_VERIFIED`（非注入免疫证明） |
 | **权限与记忆隔离** | RS256 认证、`uint32` 位掩码 RBAC、Rewrite 后 owner/session/权限/epoch 绑定缓存、`RequestContext` 与 6 轮 `SessionState` | `auth/` · `cache/` · `core/pipeline_context.py` | `REPO_VERIFIED` |
 | **工业发布契约** | `industrial` fail-closed release profile、审定清单与 epoch/摘要/适用日期强绑定 | `common/release_contract.py` · `docker-compose.industrial.yml` | `REPO_VERIFIED`（生产验收 `PENDING`） |
@@ -97,8 +98,8 @@ flowchart TB
 | 证据层 | 当前边界 | 详情入口 |
 |---|---|---|
 | **`REPO_VERIFIED`** | 模块化单体、检索/重排契约、Evidence/Answer Gate、RBAC、记忆/缓存隔离、注入扫描、工业 release admission、评测工具与静态守卫 | [evidence-map.md](docs/evidence-map.md) |
-| **`LOCAL_REAL_VALIDATION`** | 单机真实依赖验证：Real Corpus V1 BM25（ES 8.11.0，n=27）及有限的 Redis / Qdrant / Elasticsearch 单机校验 | [real-v1-approved-bm25-run.md](docs/validation/real-v1-approved-bm25-run.md) |
-| **`PENDING` / `NOT_RUN`** | Dense/Hybrid 主线证据、CrossEncoder 单/双路消融、RAGAS 真实评测、真实 BGE/CLIP/PaddleOCR/Airflow、4B/14B GPU 拓扑、浏览器 E2E、Kubernetes、性能与可观测端到端验证、工业生产验收 | [deferred-runtime-validation.md](docs/deferred-runtime-validation.md) |
+| **`LOCAL_REAL_VALIDATION`** | 单机真实依赖验证：Real Corpus V1 BM25（ES 8.11.0，n=27）、本地 BGE + Qdrant A/B/C 基线（n=27，非统计显著）及有限的 Redis / Qdrant / Elasticsearch / Neo4j 5.26.0 单机校验 | [real-v1-approved-bm25-run.md](docs/validation/real-v1-approved-bm25-run.md) · [graph-and-rule-evaluation-20261129.md](docs/validation/graph-and-rule-evaluation-20261129.md) |
+| **`PENDING` / `NOT_RUN`** | CrossEncoder 单/双路消融、图谱评测集签署后（`da19db46…`）实跑、RAGAS 真实评测、真实 BGE/CLIP/PaddleOCR/Airflow、4B/14B GPU 拓扑、浏览器 E2E、Kubernetes、性能与可观测端到端验证、工业生产验收 | [deferred-runtime-validation.md](docs/deferred-runtime-validation.md) |
 
 ### 已发布可复算基线：Real Corpus V1（BM25, n = 27）
 
@@ -118,7 +119,7 @@ python3 scripts/validation/verify_benchmark_evidence.py
 >
 > **RAGAS 安全准入：** RAGAS evaluator 或凭据不可用时，`--require-ragas` 以非零状态退出且不生成质量报告；缺失结果不作为零分。未设置 `RAGAS_SECURITY_APPROVED=1` 时同样快速失败；可选依赖集 `requirements-ragas.txt` 当前未获安全准入（详见 [ragas-evaluation-guide.md](docs/ragas-evaluation-guide.md)）。
 >
-> **未合并分支说明：** 知识图谱/规则引擎与 `bge-base-zh-v1.5` 的 A/B/C n=27 对比记录位于开放 PR [#189](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/pull/189)（默认关闭、待 Owner 决策），尚未合入 `main`，因此不计入上方 `main` 已发布证据。
+> **知识图谱与 A/B/C 检索基线（PR [#189](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/pull/189)，默认关闭）：** 同批 27 条人工签署金标下的真实单机依赖实测（本地 `BAAI/bge-base-zh-v1.5` 权重 + 真实 Qdrant）：BM25 `Recall@10 0.7037 / MRR@10 0.4088 / NDCG@10 0.4698`（与已发布 ES 运行一致，P50/P95 `17.9 / 29.9 ms`），Dense `0.9630 / 0.6725 / 0.7376`（`81.1 / 125.4 ms`），Hybrid RRF `0.8889 / 0.7253 / 0.7586`（`123.8 / 160.0 ms`）；`n=27` 不构成统计显著结论，CrossEncoder single/dual-CE 消融为 `NOT_RUN`。图谱 31 条评测集（16 条 `DERIVED_FROM_CORPUS` + 15 条 `SYNTHETIC_FIXTURE`）已由 `Xander-Xai` 签署为 `REVIEWED`（Issue `#190` 已关闭，签署提交 `26d3d29`）；当前提交的 evidence JSON 仍绑定签署前哈希 `03fc2d13…`，签署后重跑为 `NOT_RUN`，仅验证工程机制，不证明产品/配方/跨市场真实数据收益。详见 [graph-capability.md](docs/graph-capability.md)、[ADR-002](docs/decisions/ADR-002-knowledge-graph.md) 与 [graph-and-rule-evaluation-20261129.md](docs/validation/graph-and-rule-evaluation-20261129.md)。
 
 ---
 

@@ -138,7 +138,7 @@ def test_release_manifest_gates_the_online_recall_chain(tmp_path, monkeypatch):
         ]
     )
 
-    results, _agreement = _run(manager)
+    results = _run(manager).results
 
     assert [result.doc_id for result in results] == ["doc-approved"]
 
@@ -171,7 +171,7 @@ def test_release_manifest_rejects_tampered_content_of_an_approved_chunk(tmp_path
         ]
     )
 
-    results, _agreement = _run(manager)
+    results = _run(manager).results
 
     assert results == []
 
@@ -204,7 +204,7 @@ def test_release_manifest_rejects_permission_widening(tmp_path, monkeypatch):
         ]
     )
 
-    results, _agreement = _run(manager)
+    results = _run(manager).results
 
     assert results == []
 
@@ -279,7 +279,7 @@ def test_default_profile_does_not_apply_the_release_manifest(tmp_path, monkeypat
         ]
     )
 
-    results, _agreement = _run(manager)
+    results = _run(manager).results
 
     assert [result.doc_id for result in results] == ["doc-unreviewed"]
 

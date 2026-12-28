@@ -199,6 +199,38 @@
     }
   },
   "knowledge_version_epoch": "default",
+  "graph": {
+    "_comment": "Graph capability is OFF by default. The graph path only serves entity, relation, multi-hop and rule-check questions; ordinary document questions keep the existing retrieval path. Turning it on does not change the single RRF fusion entry point.",
+    "enabled": false,
+    "neo4j": {
+      "uri": "bolt://localhost:7687",
+      "user": "neo4j",
+      "password": "",
+      "database": "neo4j"
+    },
+    "read_account": {
+      "_comment": "Online path uses a READ-only account. The write account is provisioned for the offline ingestion job only.",
+      "user": "",
+      "password": ""
+    },
+    "write_account": {
+      "_comment": "Offline ingestion account. Never used by the online service.",
+      "user": "",
+      "password": ""
+    },
+    "corpus_dir": "./corpus/real_v1",
+    "budget": {
+      "max_depth": 3,
+      "max_results": 200,
+      "timeout_ms": 800,
+      "max_candidates": 50
+    },
+    "rule_engine": {
+      "_comment": "The deterministic rule engine can run without Neo4j. It is independently gated so that a rule check does not depend on the graph database being up.",
+      "enabled": false,
+      "evaluation_mode": "CURRENT"
+    }
+  },
   "query_rewrite": {
     "max_output_tokens": 192,
     "temperature": 0.1,
@@ -209,11 +241,12 @@
       "dense_bge": { "enabled": true, "top_k": 50 },
       "bm25_es": { "enabled": true, "top_k": 50 },
       "clip_visual": { "enabled": true, "top_k": 20 },
-      "rewrite_variants": { "enabled": true, "top_k": 30 }
+      "rewrite_variants": { "enabled": true, "top_k": 30 },
+      "graph_retrieval": { "enabled": false, "top_k": 50 }
     },
     "rrf": {
       "k": 60,
-      "weights": { "w_text": 1.0, "w_clip": 1.0, "w_ocr": 0.8 }
+      "weights": { "w_text": 1.0, "w_clip": 1.0, "w_ocr": 0.8, "graph": 1.2 }
     },
     "cross_encoder": {
       "ensemble": true,
