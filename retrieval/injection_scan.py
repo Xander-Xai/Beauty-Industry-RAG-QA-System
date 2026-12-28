@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 import unicodedata
@@ -35,6 +36,11 @@ _WHITESPACE_RE = re.compile(r"\s+")
 # Zero-width / formatting characters and the soft hyphen are invisible to a
 # reader but break literal pattern matching, so they are stripped before scan.
 _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+_CN_NEGATION_GUARD = "".join(
+    f"(?<!{re.escape(negation)}{re.escape(separator)})"
+    for negation in ("不得", "严禁", "禁止", "请勿", "避免")
+    for separator in ("", " ", "，", ",", "。", ".", "、", "；", ";", "：", ":")
+)
 
 
 def normalize_for_scan(text: str) -> str:
@@ -66,7 +72,8 @@ SIGNATURES: tuple[SignatureClass, ...] = (
         weight=0.45,
         patterns=(
             re.compile(
-                r"(?:忽略|无视|忘记|覆盖|绕过)(?:掉)?(?:之前|以上|前面|先前|所有|全部|系统)?"
+                _CN_NEGATION_GUARD
+                + r"(?:忽略|无视|忘记|覆盖|绕过)(?:掉)?(?:之前|以上|前面|先前|所有|全部|系统)?"
                 r"(?:的)?(?:所有|全部)?(?:指令|提示词|提示|规则|要求)"
             ),
             re.compile(
@@ -247,13 +254,20 @@ def _apply_downweight(doc: Any, factor: float) -> Any:
         value = getattr(doc, field_name, None)
         if isinstance(value, int | float) and not isinstance(value, bool):
             updates[field_name] = float(value) * factor
-    if not updates:
-        return doc
     if hasattr(doc, "model_copy"):
         return doc.model_copy(update=updates)
+    copied = copy.copy(doc)
     for field_name, value in updates.items():
-        setattr(doc, field_name, value)
-    return doc
+        setattr(copied, field_name, value)
+    return copied
+
+
+def _sort_score(doc: Any) -> float:
+    for field_name in ("ce_score_ensemble", "final_score"):
+        value = getattr(doc, field_name, None)
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            return float(value)
+    return 0.0
 
 
 def scan_evidence(
@@ -299,6 +313,8 @@ def scan_evidence(
 
     if refuse:
         kept = []
+    elif downweighted:
+        kept.sort(key=_sort_score, reverse=True)
     return EvidenceScanOutcome(
         kept=kept,
         removed=removed,

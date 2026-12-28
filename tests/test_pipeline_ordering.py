@@ -245,3 +245,39 @@ def test_partial_recall_failure_marks_response_degraded_and_skips_cache(
     pipeline._cache.set.assert_not_called()
     assert ctx.degraded is True
     assert expected_path in (ctx.fallback_reason or "")
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [
+        ("injection_quarantined_doc_ids", ["doc-quarantined"]),
+        ("injection_downweighted_doc_ids", ["doc-downweighted"]),
+        ("injection_flagged_doc_ids", ["doc-flagged"]),
+        ("injection_refused", True),
+    ],
+)
+def test_write_cache_skips_any_injection_scan_action(field_name, value):
+    pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
+    pipeline._cache = MagicMock()
+    ctx = _make_ctx()
+    ctx.rewrite_result = _make_rewrite()
+    ctx.final_response = "answer"
+    ctx.evidence_locked_doc_ids = ["doc-ok"]
+    setattr(ctx, field_name, value)
+
+    pipeline._write_cache(ctx)
+
+    pipeline._cache.set.assert_not_called()
+
+
+def test_write_cache_still_writes_for_clean_request():
+    pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
+    pipeline._cache = MagicMock()
+    ctx = _make_ctx()
+    ctx.rewrite_result = _make_rewrite()
+    ctx.final_response = "answer"
+    ctx.evidence_locked_doc_ids = ["doc-ok"]
+
+    pipeline._write_cache(ctx)
+
+    pipeline._cache.set.assert_called_once()

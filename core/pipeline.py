@@ -1304,12 +1304,16 @@ class OnlineRAGPipeline:
         if industrial_enabled():
             return
         try:
-            # Image-dependent, experimental and degraded answers are not shared text-cache entries.
+            # Image-dependent, experimental, degraded and injection-affected answers are not shared text-cache entries.
             if (
                 ctx.image_path
                 or ctx.ab_experiment
                 or ctx.degraded
                 or ctx.ce_stage_provenance == "deterministic_fallback"
+                or getattr(ctx, "injection_refused", False)
+                or getattr(ctx, "injection_quarantined_doc_ids", None)
+                or getattr(ctx, "injection_downweighted_doc_ids", None)
+                or getattr(ctx, "injection_flagged_doc_ids", None)
             ):
                 return
             if (
