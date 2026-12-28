@@ -13,8 +13,10 @@ sentence-transformers>=2.7.0
 
 # === Vector Database ===
 qdrant-client>=1.18.0
-neo4j>=5.28.8,<6
 faiss-cpu>=1.8.0
+
+# Optional graph capability driver is isolated in requirements-graph.txt:
+#   python3 -m pip install -r requirements-graph.txt
 
 # === Search Engine ===
 # Pin below 9.x: the deployment Elasticsearch server is 8.x and the 9.x

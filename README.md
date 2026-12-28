@@ -152,7 +152,7 @@ Industrial Profile 是 fail-closed 的发布候选配置，不是更轻量的 Qu
 |---|---|
 | 已实现并有确定性测试覆盖 | 模块化单体、检索/重排接口、Evidence/Answer Gate、RBAC、知识版本契约、评测工具和工业 release admission 代码 |
 | 本地真实依赖验证 | 有限的 Redis、Qdrant、Elasticsearch、代理与 Prometheus 单机记录；不代表生产集群或 HA |
-| 真实评测结果 | Real Corpus V1：BM25 / Dense / Hybrid RRF（27 份人工签署金标，真实 ES + Qdrant + BGE 权重）；图谱与规则引擎（真实 Neo4j 5.26.0，31 条**待人工签署**的机械推导用例） |
+| 真实评测结果 | Real Corpus V1：BM25 / Dense / Hybrid RRF（27 份人工签署金标，真实 ES + Qdrant + BGE 权重）；图谱与规则引擎（真实 Neo4j 5.26.0，31 条评测用例已由 `Xander-Xai` 具名签署为 `REVIEWED`，Issue #190 已关闭，签署记录见 `26d3d29`；其中 15 条为 `SYNTHETIC_FIXTURE`，仅验证工程机制，不证明产品/配方/跨市场真实数据收益） |
 | 尚未验证 | 重排质量、RAGAS、真实模型/GPU、浏览器端到端、Kubernetes、性能/可观测闭环、工业生产验收；图谱在产品/配方/跨市场真实数据上的收益（当前语料不含这些实体） |
 
 逐能力证据与最新验证记录分别见[证据地图](docs/evidence-map.md)、[验证索引](docs/deferred-runtime-validation.md)及 GitHub [Actions](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/actions)。外部模型、人工法规审阅、授权数据、GPU 和部署环境缺失时，相关任务保持未验证。

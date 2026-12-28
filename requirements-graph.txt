@@ -1,0 +1,6 @@
+# Optional graph capability dependency. The graph path is disabled by default
+# (`graph.enabled = false` in config.json), so production installs do not need
+# this driver. Install only for offline graph ingestion or graph retrieval
+# validation:
+#   python3 -m pip install -r requirements-graph.txt
+neo4j>=5.28.8,<6
