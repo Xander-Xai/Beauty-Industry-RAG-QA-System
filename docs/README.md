@@ -63,7 +63,7 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [RAGAS evaluation guide](ragas-evaluation-guide.md) · [Benchmark data quality](benchmark-data-quality.md)
 - [Retrieval benchmark artifact contract](../artifacts/benchmarks/README.md) · [Performance artifact contract](../artifacts/performance/README.md)
 - [Real Corpus V1 approved BM25 run](validation/real-v1-approved-bm25-run.md) · [Chinese analyzer comparison](validation/chinese-analyzer-ab.md)
-- [Graph and rule engine evaluation (2026-11-29)](validation/graph-and-rule-evaluation-20261129.md): real Neo4j 5.26.0 / ES 8.11.0 / Qdrant 1.16.2 / BGE weights, 27 signed gold samples plus a 31-case graph set that is still pending human sign-off
+- [Graph and rule engine evaluation (2026-11-29)](validation/graph-and-rule-evaluation-20261129.md): real Neo4j 5.26.0 / ES 8.11.0 / Qdrant 1.16.2 / BGE weights, 27 signed gold samples plus a 31-case graph set (16 `DERIVED_FROM_CORPUS` + 15 `SYNTHETIC_FIXTURE`; Issue #190 signed `REVIEWED` by `Xander-Xai` in `26d3d29`, committed evidence JSON bound to pre-sign-off hash `03fc2d13…`, live rerun on signed file `NOT_RUN`)
 - [RAG evaluation readiness](validation/rag-eval-readiness.md) · [Reviewed answer evaluation](validation/paired-reviewed-answer-eval.md)
 - [Reviewed answer evaluation details](validation/reviewed-answer-eval.md) · [Retrieval failure triage](validation/retrieval-failure-triage.md)
 - [Strict retrieval suite](validation/strict-retrieval-suite-20261124.md) · [Strict rerank experiment](validation/strict-rerank-experiment-20261124.md)
