@@ -5,6 +5,14 @@
 - 口径：所有数字都来自本次真实运行；未执行的指标记为 `null` 或 `PENDING`，**没有**填造的值。
 - 证据包：[`docs/validation/evidence/graph-and-rule-evidence.json`](evidence/graph-and-rule-evidence.json) 与 [`docs/validation/evidence/graph-and-rule-per-sample.jsonl`](evidence/graph-and-rule-per-sample.jsonl)——逐样本数据已提交，可离线复算本文中的每一个数字。
 
+> **2026-12-28 / 2026-12-29 签署后补充说明（post-sign-off addendum）**
+>
+> - **签署结果：** `tests/evaluation/graph_eval/graph_eval_v1.jsonl` 的 31 条用例已由 `Xander-Xai` 于 2026-12-28 全部具名签署为 `REVIEWED`（`ACCEPT`）；Issue #190 已关闭（`2026-12-27T17:59:36Z`），签署提交为 `26d3d29`。签署后数据集 SHA-256 为 `da19db469502593e9bc48ccf620124d6a613977a4e4e8d260fc59ce7b154ce0f`。
+> - **下方正文与证据快照：** 本文第 1–9 节保留 2026-11-29 的原始运行记录与指标；其中出现的 `PENDING_HUMAN_REVIEW` / 空 `reviewer` 表述对应**不可变的签署前快照** `docs/validation/evidence/graph-and-rule-evidence.json`，该快照仍绑定签署前数据集 SHA-256 `03fc2d136bcdc28c86ccf0be65edc141c099394e85fc42cbfb03770ea32604a9`，未回写签署状态或哈希。
+> - **签署后实跑：** 基于签署后文件 `da19db46…` 的 Neo4j/ES/Qdrant 实时重跑状态为 **`NOT_RUN`**；不得把下方 2026-11-29 的签署前运行表述为签署后复验。
+> - **证据范围：** 31 条中 16 条为 `DERIVED_FROM_CORPUS`、15 条为 `SYNTHETIC_FIXTURE`；其中 5 条 `HISTORICAL` `rule_check` 用例与全部 `SYNTHETIC_FIXTURE` 用例仅用于验证工程机制，**不构成业务质量或合规裁决**。
+> - **2026-12-29 评审后续修复：** `04a`（`3788712`）与 `04b`（`de08e45`）已落实统一图能力门禁（canonical gate enforcement）、图路径降级传播到请求级并使共享答案缓存写入绕过（degradation → cache bypass）、图投影保留真实 RBAC mask、硬化并发隔离测试、修正图关系批量写入计数与 SQL 截断边界。
+
 ## 1. 环境
 
 | 组件 | 版本 | 说明 |

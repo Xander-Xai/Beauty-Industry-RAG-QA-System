@@ -136,14 +136,14 @@ Industrial Profile 是 fail-closed 的发布候选配置，不是更轻量的 Qu
 
 - **框架：** 检索、答案与 RAGAS harness 由确定性测试覆盖；RAGAS 为 opt-in，不可用时严格命令 fail fast。
 - RAGAS evaluator 或凭据不可用时，`--require-ragas` 以非零状态退出且不生成质量报告；缺失结果不作为零分。
-- 检索评测框架为 `REPO_VERIFIED`；测量结果按范围分级。当前只有下述 BM25 结果属于 `LOCAL_REAL_VALIDATION`；Dense / Hybrid 结果仍为 `PENDING`。
+- 检索评测框架为 `REPO_VERIFIED`；测量结果按范围分级。当前 `main` 上只有下述 BM25 结果属于 `LOCAL_REAL_VALIDATION`，Dense / Hybrid 在 `main` 仍为 `PENDING`；PR #189 分支记录了 n=27 的 A/B/C 实测（本地 `BAAI/bge-base-zh-v1.5` 权重 + 真实 Qdrant），但尚未合入 `main`、样本量不足以构成显著结论，且 CrossEncoder single/dual-CE 消融为 `NOT_RUN`。
 - **已有测量：** Real Corpus V1 的 BM25：27 条具名签署样本、两份已审批来源、真实 Elasticsearch 8.11.0。指标、逐样本证据和限制见[正式运行报告](docs/validation/real-v1-approved-bm25-run.md)，可离线复算：
 
   ```bash
   python3 scripts/validation/verify_benchmark_evidence.py
   ```
 
-- **未验证：** Dense / Hybrid、真实 BGE/CLIP/CrossEncoder 质量、RAGAS 质量分、真实 GPU 推理、完整浏览器端到端、生产负载及生产 SLO。旧版 301 条数据集没有可归因的稳定文档身份，不能据其宣称检索指标。
+- **未验证：** `main` 上的 Dense / Hybrid（仅 PR #189 分支有 n=27 基线记录，未合入 `main`）、CrossEncoder single/dual-CE 消融与真实质量、CLIP 质量、RAGAS 质量分、真实 GPU 推理、完整浏览器端到端、生产负载及生产 SLO。旧版 301 条数据集没有可归因的稳定文档身份，不能据其宣称检索指标。
 - **复现入口：** [评测指南](docs/ragas-evaluation-guide.md)、[评测就绪度](docs/validation/rag-eval-readiness.md)、[未执行运行时验证索引](docs/deferred-runtime-validation.md)。
 
 ## 状态与限制
@@ -152,7 +152,7 @@ Industrial Profile 是 fail-closed 的发布候选配置，不是更轻量的 Qu
 |---|---|
 | 已实现并有确定性测试覆盖 | 模块化单体、检索/重排接口、Evidence/Answer Gate、RBAC、知识版本契约、评测工具和工业 release admission 代码 |
 | 本地真实依赖验证 | 有限的 Redis、Qdrant、Elasticsearch、代理与 Prometheus 单机记录；不代表生产集群或 HA |
-| 真实评测结果 | Real Corpus V1：BM25 / Dense / Hybrid RRF（27 份人工签署金标，真实 ES + Qdrant + BGE 权重）；图谱与规则引擎（真实 Neo4j 5.26.0；31 条用例已由 `Xander-Xai` 具名签署为 `REVIEWED`，Issue #190 已关闭，签署记录见 `26d3d29`，其中 15 条为 `SYNTHETIC_FIXTURE`；当前提交的 evidence JSON 仍绑定签署前哈希 `03fc2d13…`，签署后重跑为 `NOT_RUN`，仅验证工程机制，不证明产品/配方/跨市场真实数据收益） |
+| 真实评测结果 | Real Corpus V1：BM25 / Dense / Hybrid RRF（27 份人工签署金标；BM25 已在 `main` 发布；Dense / Hybrid RRF 为 PR #189 分支记录，使用本地 BGE 权重与真实 Qdrant，尚未合入 `main`、n=27 非统计显著结论且无 CE 消融）；图谱与规则引擎（真实 Neo4j 5.26.0；31 条用例已由 `Xander-Xai` 具名签署为 `REVIEWED`，Issue #190 已关闭，签署记录见 `26d3d29`，其中 15 条为 `SYNTHETIC_FIXTURE`；当前提交的 evidence JSON 仍绑定签署前哈希 `03fc2d13…`，签署后重跑为 `NOT_RUN`，仅验证工程机制，不证明产品/配方/跨市场真实数据收益） |
 | 尚未验证 | 重排质量、RAGAS、真实模型/GPU、浏览器端到端、Kubernetes、性能/可观测闭环、工业生产验收；图谱在产品/配方/跨市场真实数据上的收益（当前语料不含这些实体） |
 
 逐能力证据与最新验证记录分别见[证据地图](docs/evidence-map.md)、[验证索引](docs/deferred-runtime-validation.md)及 GitHub [Actions](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/actions)。外部模型、人工法规审阅、授权数据、GPU 和部署环境缺失时，相关任务保持未验证。

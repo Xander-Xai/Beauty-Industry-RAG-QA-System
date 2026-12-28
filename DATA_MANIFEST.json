@@ -463,11 +463,11 @@
     {
       "path": "docs/validation/evidence/graph-and-rule-evidence.json",
       "class": "RUNTIME_EVIDENCE",
-      "purpose": "committed evidence package for the dated graph and rule evaluation: dataset identities, dependency versions, per-arm metrics and the store-agreement comparison",
+      "purpose": "immutable 2026-11-29 pre-sign-off evidence package for the dated graph and rule evaluation: dataset identities (bound to pre-sign-off graph dataset sha256 03fc2d136bcdc28c86ccf0be65edc141c099394e85fc42cbfb03770ea32604a9), dependency versions, per-arm metrics and the store-agreement comparison; post-sign-off live rerun on da19db469502593e9bc48ccf620124d6a613977a4e4e8d260fc59ce7b154ce0f is NOT_RUN",
       "carries_real_regulatory_claims": false,
       "record_marker": "file",
       "regulatory_shaped_fields": [],
-      "regulatory_shaped_fields_evidence": "Contains metric names, sample counts, digests and dataset paths. The measured values are retrieval and rule-engine scores, not regulation text, and the file names the evidence date."
+      "regulatory_shaped_fields_evidence": "Contains metric names, sample counts, digests and dataset paths. The measured values are retrieval and rule-engine scores, not regulation text, and the file names the evidence date. Its stored review_status PENDING_HUMAN_REVIEW reflects the 2026-11-29 pre-sign-off run snapshot only."
     },
     {
       "path": "docs/validation/evidence/graph-and-rule-per-sample.jsonl",
@@ -481,37 +481,46 @@
     {
       "path": "tests/evaluation/graph_eval/REVIEW_TEMPLATE.csv",
       "class": "GOVERNANCE",
-      "purpose": "spreadsheet signature table for the graph evaluation set: one row per case with empty decision, reviewer and date columns",
+      "purpose": "spreadsheet signature table for the graph evaluation set: 31 rows signed ACCEPT by Xander-Xai on 2026-12-28",
       "carries_real_regulatory_claims": false,
       "record_marker": "file",
       "regulatory_shaped_fields": [],
-      "regulatory_shaped_fields_evidence": "A review worksheet whose decision columns are empty; it records what has to be decided, not what was decided."
+      "regulatory_shaped_fields_evidence": "A review worksheet whose decision, reviewer and date columns record the 2026-12-28 human sign-off (ACCEPT / Xander-Xai / 2026-12-28); engineering-mechanism verification only."
     },
     {
       "path": "tests/evaluation/graph_eval/graph_eval_v1.jsonl",
-      "class": "CANDIDATE",
-      "purpose": "31-case graph retrieval and rule evaluation set, mechanically derived from the approved corpus; every case is PENDING_HUMAN_REVIEW and none is scorable yet",
+      "class": "REVIEWED_GOLDEN_SET",
+      "purpose": "31-case graph retrieval and rule evaluation set, mechanically derived from the approved corpus: 16 DERIVED_FROM_CORPUS + 15 SYNTHETIC_FIXTURE; all 31 rows signed REVIEWED (ACCEPT) by Xander-Xai on 2026-12-28 (Issue #190 closed, commit 26d3d29); engineering-mechanism verification only, and the post-sign-off live Neo4j/ES/Qdrant rerun is NOT_RUN",
       "carries_real_regulatory_claims": false,
       "record_marker": "inline:review_status",
+      "review_status": "REVIEWED",
+      "reviewer": "Xander-Xai",
+      "reviewed_at": "2026-12-28",
+      "sha256": "da19db469502593e9bc48ccf620124d6a613977a4e4e8d260fc59ce7b154ce0f",
+      "pre_signoff_sha256": "03fc2d136bcdc28c86ccf0be65edc141c099394e85fc42cbfb03770ea32604a9",
+      "post_signoff_live_rerun": "NOT_RUN",
       "regulatory_shaped_fields": [
         "question",
         "expected",
         "evidence"
       ],
-      "regulatory_shaped_fields_evidence": "The question text and the expected rule verdicts are derived from the approved corpus rows; the per-record review_status field marks every row as pending human review, so no record reads as an authoritative regulatory conclusion on its own."
+      "regulatory_shaped_fields_evidence": "The question text and the expected rule verdicts are derived from the approved corpus rows; every row carries review_status REVIEWED signed by Xander-Xai on 2026-12-28, but the 15 SYNTHETIC_FIXTURE cases (including the 5 HISTORICAL rule_check cases) are engineering-mechanism verification only and no record reads as a business-quality or compliance determination."
     },
     {
       "path": "tests/evaluation/graph_eval/review_workpackage.jsonl",
       "class": "GOVERNANCE",
-      "purpose": "per-case human review worksheet for the graph evaluation set: the review checklist and the empty reviewer, date and decision fields",
+      "purpose": "per-case human review worksheet for the graph evaluation set: 31 rows signed ACCEPT by Xander-Xai on 2026-12-28 with review_status REVIEWED",
       "carries_real_regulatory_claims": false,
       "record_marker": "inline:review_status",
+      "review_status": "REVIEWED",
+      "reviewer": "Xander-Xai",
+      "reviewed_at": "2026-12-28",
       "regulatory_shaped_fields": [
         "question",
         "expected",
         "evidence"
       ],
-      "regulatory_shaped_fields_evidence": "Every row repeats the pending evaluation case for review and carries review_status PENDING_HUMAN_REVIEW; the reviewer, date and decision fields are empty, so the file records outstanding work rather than a conclusion."
+      "regulatory_shaped_fields_evidence": "Every row repeats an evaluation case and carries review_status REVIEWED with decision ACCEPT, reviewer Xander-Xai and date 2026-12-28; it records the sign-off, not an authoritative regulatory conclusion, and SYNTHETIC_FIXTURE / HISTORICAL rule_check cases remain engineering-mechanism verification only."
     }
   ]
 }
