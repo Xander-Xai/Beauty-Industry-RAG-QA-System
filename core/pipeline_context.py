@@ -164,7 +164,9 @@ class RequestContext:
         self.stage_timings[stage] = duration_ms
 
     def get_total_latency_ms(self) -> float:
-        return sum(self.stage_timings.values())
+        if "total" in self.stage_timings:
+            return float(self.stage_timings["total"])
+        return sum(v for k, v in self.stage_timings.items() if k != "total")
 
 
 def _get_redis_session_client():

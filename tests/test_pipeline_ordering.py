@@ -251,3 +251,66 @@ def test_partial_recall_failure_marks_response_degraded_and_skips_cache(
     pipeline._cache.set.assert_not_called()
     assert ctx.degraded is True
     assert expected_path in (ctx.fallback_reason or "")
+
+
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [
+        ("injection_quarantined_doc_ids", ["doc-quarantined"]),
+        ("injection_downweighted_doc_ids", ["doc-downweighted"]),
+        ("injection_flagged_doc_ids", ["doc-flagged"]),
+        ("injection_refused", True),
+    ],
+)
+def test_write_cache_skips_any_injection_scan_action(field_name, value):
+    pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
+    pipeline._cache = MagicMock()
+    ctx = _make_ctx()
+    ctx.rewrite_result = _make_rewrite()
+    ctx.final_response = "answer"
+    ctx.evidence_locked_doc_ids = ["doc-ok"]
+    setattr(ctx, field_name, value)
+
+    pipeline._write_cache(ctx)
+
+    pipeline._cache.set.assert_not_called()
+
+
+def test_write_cache_still_writes_for_clean_request():
+    pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
+    pipeline._cache = MagicMock()
+    ctx = _make_ctx()
+    ctx.rewrite_result = _make_rewrite()
+    ctx.final_response = "answer"
+    ctx.evidence_locked_doc_ids = ["doc-ok"]
+
+    pipeline._write_cache(ctx)
+
+    pipeline._cache.set.assert_called_once()
+
+
+# ── Ticket 06: _generate_outline uses LLMClient helper and route_chat content ──
+
+
+@pytest.mark.parametrize(
+    ("router_result", "expected"),
+    [
+        ({"content": '{"outline": ["适用范围", "使用限量"]}', "prefix_cache_hit": False}, ["适用范围", "使用限量"]),
+        ('{"outline": ["适用范围", "使用限量"]}', ["适用范围", "使用限量"]),
+    ],
+    ids=["dict-content", "string-content"],
+)
+def test_generate_outline_uses_llm_client_helper_and_extracts_content(router_result, expected):
+    pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
+    llm = MagicMock()
+    llm._build_messages.return_value = [{"role": "system", "content": "prompt"}]
+    llm._resolve_endpoint.return_value = "gen_4b"
+    llm.router.route_chat.return_value = router_result
+    pipeline._llm_client = llm
+
+    ctx = _make_ctx()
+    outline = pipeline._generate_outline(ctx, "simple")
+
+    assert outline == expected
+    llm._build_messages.assert_called_once_with(ctx)
+    assert llm.router.route_chat.call_args.kwargs["messages"][0] == {"role": "system", "content": "prompt"}

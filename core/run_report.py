@@ -65,6 +65,7 @@ STAGE_SPEC: tuple[tuple[str, str | None], ...] = (
     ("parallel_recall", "recall_results"),
     ("bi_encoder", "rerank_results"),
     ("cross_encoder_ensemble", "rerank_results"),
+    ("injection_scan", "rerank_results"),
     ("evidence_gate", "evidence_result"),
     ("generation", "generation_result"),
     ("answer_gate", "answer_gate_result"),
@@ -211,6 +212,7 @@ OUTCOME_ANSWERED = "answered"
 OUTCOME_CACHE_HIT = "answered_from_cache"
 OUTCOME_REJECTED_BY_EVIDENCE_GATE = "rejected_by_evidence_gate"
 OUTCOME_REJECTED_BY_ANSWER_GATE = "rejected_by_answer_gate"
+OUTCOME_REJECTED_BY_INJECTION_SCAN = "rejected_by_injection_scan"
 OUTCOME_REJECTED_BY_ADMISSION = "rejected_by_admission"
 OUTCOME_ERROR = "error"
 
@@ -219,6 +221,7 @@ OUTCOMES = (
     OUTCOME_CACHE_HIT,
     OUTCOME_REJECTED_BY_EVIDENCE_GATE,
     OUTCOME_REJECTED_BY_ANSWER_GATE,
+    OUTCOME_REJECTED_BY_INJECTION_SCAN,
     OUTCOME_REJECTED_BY_ADMISSION,
     OUTCOME_ERROR,
 )
@@ -239,6 +242,8 @@ def _classify_outcome(ctx: Any, evidence: Any, answer_gate: Any, generation: Any
     error *after* a passing Evidence Gate is an ``error``, not an Evidence-Gate
     refusal.
     """
+    if getattr(ctx, "injection_refused", False):
+        return OUTCOME_REJECTED_BY_INJECTION_SCAN
     if answer_gate is not None and not getattr(answer_gate, "passed", True):
         return OUTCOME_REJECTED_BY_ANSWER_GATE
     if evidence is not None and getattr(evidence, "decision", None) == "reject":
@@ -249,7 +254,7 @@ def _classify_outcome(ctx: Any, evidence: Any, answer_gate: Any, generation: Any
         return OUTCOME_ANSWERED
     # No generation result and no gate refusal. Distinguish an answer served from
     # cache from a request refused before it ever reached retrieval.
-    if getattr(ctx, "cache_hit_level", None):
+    if getattr(ctx, "cache_hit_level", None) in ("L1", "L2", "L2_SESSION"):
         return OUTCOME_CACHE_HIT
     if evidence is None:
         return OUTCOME_REJECTED_BY_ADMISSION

@@ -56,7 +56,9 @@ mechanisms, not as guarantees.
 | Authenticated metrics endpoint | `api/routes.py` (`/api/metrics`) |
 | Structured audit logging (hashed queries, security-relevant fields) | `auth/audit_log.py`, `common/audit.py` |
 | SHA-pinned GitHub Actions with scheduled dependency updates; security CI (dependency vulnerability scan + secret scan) | `.github/workflows/`, `.github/dependabot.yml` |
+| Time-bounded, fail-closed `pip-audit` waiver for `CVE-2026-137940` on Pillow 13.0.0: expires 2027-01-10 and fails if `ImageMath` appears in any scanned path | `.github/pip-audit-waivers.json`, `scripts/security/run_pip_audit.py`, `.github/workflows/security.yml` |
 | Retrieval prompt trust boundary (untrusted evidence confined to reserved delimiters) | `models/llm_client.py` |
+| Retrieval-side prompt-injection signature scan (literal signatures after reranking, before the Evidence Gate; per-request, non-persistent, defense-in-depth only) | `retrieval/injection_scan.py`, `core/pipeline.py`, `core/run_report.py` |
 
 Per-control evidence, the threat each control addresses, and the remaining gap for
 each one are documented in
@@ -84,9 +86,30 @@ These are stated plainly so nothing here is read as a stronger claim than it is.
   document text and so classifies no document as benign. Activation is a separate
   manual step (`knowledge_version_epoch`); the query path filters by the active
   epoch and does not itself re-verify the seal, so the gate's guarantee holds only
-  for the normal seal-then-activate lifecycle. See
-  [security-regression-coverage.md](docs/security-regression-coverage.md) rows B
-  and H.
+  for the normal seal-then-activate lifecycle. PR #198 adds a retrieval-side
+  literal-signature scan (`retrieval/injection_scan.py`) after reranking and
+  before the Evidence Gate: it can flag, downweight, quarantine for the current
+  request, or optionally refuse. Signatures are enumerated literals, so
+  paraphrasing, translation or encoding can evade them; no false-positive rate is
+  measured, actions are non-persistent, ingestion-side content scanning is still
+  absent, and it is not prompt-injection immunity. See
+  [security-regression-coverage.md](docs/security-regression-coverage.md) rows B,
+  H and L.
+- **The dependency waiver is not a vulnerability fix.** `CVE-2026-137940` in
+  Pillow 13.0.0 is handled by a time-bounded, fail-closed waiver in
+  `.github/pip-audit-waivers.json` enforced by
+  `scripts/security/run_pip_audit.py`. It expires on 2027-01-10 and fails closed
+  if the manifest is malformed/expired or if the forbidden symbol `ImageMath`
+  appears in any scanned path. It does not make Pillow safe and does not weaken
+  the gate; upgrade and remove the waiver once an upstream fixed release exists.
+- **The retained microservice gateway is not a production authentication
+  boundary.** `api-gateway/routers/auth.py` has known inbound-auth defects: it
+  treats the `0x01` RD role bit as admin and never appends login attempt
+  timestamps, so its login rate limit does not count attempts. The gateway is
+  excluded from the default Compose stack and gated behind the explicit
+  `experimental-microservices` profile in `docker-compose.microservices.yml`,
+  which publishes no host ports for those services. Do not expose or rely on it;
+  use the canonical monolith authentication path until those defects are fixed.
 - **No ABAC.** Authorization is role/dept bitmask RBAC. Attribute-based policies
   are not implemented.
 - **No enterprise SSO.** There is no SAML, OIDC, or enterprise identity-provider

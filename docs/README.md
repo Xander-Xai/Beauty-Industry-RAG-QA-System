@@ -52,6 +52,12 @@ The [classification vocabulary](evidence-map.md#classification-vocabulary) is th
 - [ADR 0001: Dual-track closeout boundary](adr/0001-dual-track-closeout-boundary.md)
 - [ADR 0002: inline provenance for synthetic evaluation fixtures](adr/0002-synthetic-fixture-inline-provenance.md)
 
+> ADRs live in two locations for historical reasons: the storage-governance decision
+> is recorded as [ADR-001](decisions/ADR-001-single-host-storage-governance.md) under
+> `docs/decisions/`, while the 2026-12-26 closeout and fixture-provenance decisions
+> are `0001`/`0002` under `docs/adr/`. Paths are kept stable so existing cross-document
+> links keep resolving; this is a location convention, not two competing ADR-001s.
+
 ### Evaluation
 
 - [RAGAS evaluation guide](ragas-evaluation-guide.md) · [Benchmark data quality](benchmark-data-quality.md)

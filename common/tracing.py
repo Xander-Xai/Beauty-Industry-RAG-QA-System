@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 # ── Thread-safe lock helper ──────────────────────────────────────────────
 
-_global_lock = threading.Lock()
+_global_lock = threading.RLock()
 
 
 # ===================================================================
@@ -164,6 +164,7 @@ class MetricsCollector:
     """
 
     def __init__(self) -> None:
+        self._lock = _global_lock
         self._counters: dict[str, int] = defaultdict(int)
         self._gauges: dict[str, float] = {}
         self._histograms: dict[str, list[float]] = defaultdict(list)

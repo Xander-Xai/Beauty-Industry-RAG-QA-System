@@ -183,7 +183,7 @@ def test_health_still_returns_200_and_degraded_on_dependency_failure(client, mon
         def __init__(self, *a, **k):
             pass
 
-        def healthcheck(self):
+        def get_collections(self):
             raise RuntimeError("qdrant down")
 
     import elasticsearch as es_module
@@ -228,7 +228,7 @@ def test_health_and_ready_have_distinct_status_contracts(client, monkeypatch) ->
         def __init__(self, *a, **k):
             pass
 
-        def healthcheck(self):
+        def get_collections(self):
             return True
 
     class _OkRedis:

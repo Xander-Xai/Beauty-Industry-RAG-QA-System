@@ -56,6 +56,7 @@ class _FakeElasticsearch:
         self.outcome = outcome
         self.kwargs = {}
         self.ping_calls = 0
+        self.closed = False
 
     def ping(self, *args, **kwargs):
         self.ping_calls += 1
@@ -66,6 +67,9 @@ class _FakeElasticsearch:
     def info(self):
         """``BM25Retriever.es_client`` reads the version right after connecting."""
         return {"version": {"number": "8.12.0"}}
+
+    def close(self):
+        self.closed = True
 
 
 @pytest.fixture(autouse=True)
@@ -85,9 +89,13 @@ def healthy_sibling_dependencies(monkeypatch):
     class _FakeQdrantClient:
         def __init__(self, *args, **kwargs):
             self.kwargs = kwargs
+            self.closed = False
 
-        def healthcheck(self):
+        def get_collections(self):
             return True
+
+        def close(self):
+            self.closed = True
 
     monkeypatch.setattr(redis_cache_module, "RedisCache", _FakeRedisCache)
     monkeypatch.setattr(routes, "QdrantClient", _FakeQdrantClient)
@@ -363,3 +371,113 @@ def test_health_kwargs_match_the_bm25_runtime_client(es_spy, health_config, monk
         "the health check and BM25Retriever must resolve identical Elasticsearch client kwargs; "
         "they read the same cluster, so they must share one credential contract"
     )
+
+
+# ── Qdrant health contract and temporary-client cleanup ──────────────────────
+
+
+def test_health_qdrant_uses_env_api_key_https_and_closes_client(es_spy, health_config, no_es_env, monkeypatch):
+    """Qdrant health uses the real get_collections API with configured auth and closes."""
+    from api import routes
+
+    created = []
+
+    class _RecordingQdrant:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.closed = False
+            created.append(self)
+
+        def get_collections(self):
+            return True
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setenv("QDRANT_API_KEY", "qdrant-secret")
+    monkeypatch.delenv("QDRANT_URL", raising=False)
+    monkeypatch.delenv("QDRANT_HTTPS", raising=False)
+    monkeypatch.setattr(routes, "QdrantClient", _RecordingQdrant)
+
+    body = _health_body()
+
+    assert body.dependencies["qdrant"] is True
+    assert len(created) == 1
+    assert created[0].kwargs["api_key"] == "qdrant-secret"
+    assert created[0].kwargs["https"] is True
+    assert created[0].closed is True
+    assert es_spy.created[0].closed is True
+
+
+def test_health_qdrant_uses_config_url_and_closes_on_probe_failure(es_spy, health_config, no_es_env, monkeypatch):
+    """A configured URL is used instead of host/port; a failing probe still closes."""
+    from api import routes
+
+    created = []
+
+    class _FailingQdrant:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.closed = False
+            created.append(self)
+
+        def get_collections(self):
+            raise RuntimeError("qdrant down")
+
+        def close(self):
+            self.closed = True
+
+    health_config["qdrant"] = {"url": "https://qdrant.internal:6333"}
+    monkeypatch.delenv("QDRANT_URL", raising=False)
+    monkeypatch.delenv("QDRANT_API_KEY", raising=False)
+    monkeypatch.delenv("QDRANT_HTTPS", raising=False)
+    monkeypatch.setattr(routes, "QdrantClient", _FailingQdrant)
+
+    body = _health_body()
+
+    assert body.dependencies["qdrant"] is False
+    assert len(created) == 1
+    assert created[0].kwargs["url"] == "https://qdrant.internal:6333"
+    assert "host" not in created[0].kwargs and "port" not in created[0].kwargs
+    assert created[0].closed is True
+
+
+def test_health_config_api_key_used_and_redis_close_is_safe(es_spy, health_config, no_es_env, monkeypatch):
+    """Config api_key is read when env is absent; a Redis client exposing close is closed."""
+    import cache.redis_cache as redis_cache_module
+    from api import routes
+
+    created = []
+    redis_created = []
+
+    class _RecordingQdrant:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            created.append(self)
+
+        def get_collections(self):
+            return True
+
+    class _RecordingRedis:
+        enabled = True
+
+        def __init__(self):
+            self.closed = False
+            redis_created.append(self)
+
+        def close(self):
+            self.closed = True
+
+    health_config["qdrant"] = {"host": "qdrant", "port": 6333, "api_key": "cfg-qdrant-key"}
+    monkeypatch.delenv("QDRANT_API_KEY", raising=False)
+    monkeypatch.delenv("QDRANT_URL", raising=False)
+    monkeypatch.delenv("QDRANT_HTTPS", raising=False)
+    monkeypatch.setattr(routes, "QdrantClient", _RecordingQdrant)
+    monkeypatch.setattr(redis_cache_module, "RedisCache", _RecordingRedis)
+
+    body = _health_body()
+
+    assert body.dependencies["qdrant"] is True
+    assert created[0].kwargs["api_key"] == "cfg-qdrant-key"
+    assert created[0].kwargs["https"] is True
+    assert redis_created[0].closed is True

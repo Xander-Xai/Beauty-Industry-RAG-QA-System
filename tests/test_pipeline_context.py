@@ -89,6 +89,19 @@ class TestRequestContext:
         ctx.record_timing("rerank", 20.0)
         assert ctx.get_total_latency_ms() == 80.0
 
+    def test_get_total_latency_ms_does_not_double_count_total(self):
+        """有 total 阶段时直接返回 total，不能再与分阶段求和重复累加。"""
+        ctx = RequestContext()
+        ctx.record_timing("rewrite", 10.0)
+        ctx.record_timing("retrieval", 50.0)
+        ctx.record_timing("total", 80.0)
+        assert ctx.get_total_latency_ms() == 80.0
+
+    def test_get_total_latency_ms_returns_total_when_only_total(self):
+        ctx = RequestContext()
+        ctx.record_timing("total", 42.5)
+        assert ctx.get_total_latency_ms() == 42.5
+
     def test_empty_total_latency(self):
         """无阶段数据时总延迟为 0"""
         ctx = RequestContext()

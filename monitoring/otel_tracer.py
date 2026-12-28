@@ -25,8 +25,10 @@ OpenTelemetry 全链路追踪 + 全链路指标收集
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import threading
 import time
 from collections import defaultdict
 from contextlib import contextmanager
@@ -70,8 +72,6 @@ class OpenTelemetryTracer:
     """
 
     def __init__(self):
-        import threading
-
         self._spans = []
         self._max_spans = 1000
         self._thread_lock = threading.Lock()
@@ -125,6 +125,22 @@ class OpenTelemetryTracer:
             self.exporter_state = ExporterState.FAILED
             self.exporter_detail = f"{type(e).__name__}: {e}"
             logger.debug(f"OTel 初始化失败，使用本地模式: {e}")
+        finally:
+            self._publish_exporter_state()
+
+    def _publish_exporter_state(self) -> None:
+        """Publish the real exporter state on the canonical metrics collector.
+
+        Imported lazily to avoid a module cycle (api.routes -> core.pipeline ->
+        monitoring.otel_tracer) and kept non-fatal: metric publication must never
+        prevent tracing initialization or fail a query.
+        """
+        try:
+            from api.routes import get_metrics
+
+            get_metrics().set_exporter_state(self.exporter_state)
+        except Exception as exc:
+            logger.debug("Could not publish OTel exporter state metric: %s", exc)
 
     @contextmanager
     def trace(self, span_name: str, attributes: dict = None):
@@ -230,10 +246,15 @@ class MetricsCollector:
     """
 
     def __init__(self):
+        self._lock = threading.RLock()
         self._counters = defaultdict(int)
         self._gauges = defaultdict(float)
         self._histograms = defaultdict(list)
         self._start_time = time.time()
+        # Pre-initialize the refusal series so the Prometheus alert rule can
+        # reference a series the canonical collector always emits, even before
+        # the first injection refusal occurs.
+        self._counters["injection.scan.action.refused"] = 0
         # Redis 降级状态：0=正常，1=降级到进程内内存。由真实降级路径设置，
         # 不是默认常量——没有真实降级发生时它保持 0，告警才不会误报。
         self._gauges["redis_degraded_mode"] = 0.0
@@ -250,17 +271,19 @@ class MetricsCollector:
         ``duration_ms`` 只在真正拿到响应耗时时才记入延迟直方图，避免把一个
         没有时延观测的请求混进分位数。
         """
-        self.increment("http.requests")
-        bucket = f"http.responses.{status_code // 100}xx"
-        self.increment(bucket)
-        if status_code == 429:
-            self.increment("http.rate_limited")
-        if duration_ms is not None and duration_ms >= 0:
-            self.observe_histogram("http.request.duration", duration_ms)
+        with self._lock:
+            self.increment("http.requests")
+            bucket = f"http.responses.{status_code // 100}xx"
+            self.increment(bucket)
+            if status_code == 429:
+                self.increment("http.rate_limited")
+            if duration_ms is not None and duration_ms >= 0:
+                self.observe_histogram("http.request.duration", duration_ms)
 
     def set_active_requests(self, count: int) -> None:
         """当前在途请求数（用于饱和度观测）。"""
-        self._gauges["http.active_requests"] = float(count)
+        with self._lock:
+            self._gauges["http.active_requests"] = float(count)
 
     def set_exporter_state(self, state: str) -> None:
         """OTLP 导出器状态（1=已启用，0=未启用）。
@@ -269,31 +292,36 @@ class MetricsCollector:
         the process without reading logs. It is 0 both when export is off and when
         export was requested but is unavailable; the log line distinguishes them.
         """
-        self._gauges[EXPORTER_ENABLED_METRIC] = 1.0 if state == "enabled" else 0.0
-        self._gauges["otel.exporter_active"] = 1.0 if state == "enabled" else 0.0
+        with self._lock:
+            self._gauges[EXPORTER_ENABLED_METRIC] = 1.0 if state == "enabled" else 0.0
+            self._gauges["otel.exporter_active"] = 1.0 if state == "enabled" else 0.0
 
     def set_redis_degraded(self, degraded: bool) -> None:
         """Redis 降级状态。
 
         由 core.pipeline_context 的真实降级路径调用，而不是由告警规则凭空假设。
         """
-        self._gauges["redis_degraded_mode"] = 1.0 if degraded else 0.0
-        if degraded:
-            self.increment("redis.degraded_events")
+        with self._lock:
+            self._gauges["redis_degraded_mode"] = 1.0 if degraded else 0.0
+            if degraded:
+                self.increment("redis.degraded_events")
 
     def increment(self, name: str, value: int = 1):
         """递增计数器"""
-        self._counters[name] += value
+        with self._lock:
+            self._counters[name] += value
 
     def set_gauge(self, name: str, value: float):
         """设置仪表盘值"""
-        self._gauges[name] = value
+        with self._lock:
+            self._gauges[name] = value
 
     def observe_histogram(self, name: str, value: float):
         """记录直方图值"""
-        self._histograms[name].append(value)
-        if len(self._histograms[name]) > 1000:
-            self._histograms[name] = self._histograms[name][-1000:]
+        with self._lock:
+            self._histograms[name].append(value)
+            if len(self._histograms[name]) > 1000:
+                self._histograms[name] = self._histograms[name][-1000:]
 
     def record_injection_scan(self, *, scanned: int, flagged: int, downweighted: int, quarantined: int) -> None:
         """Record one retrieval-side injection scan pass.
@@ -306,16 +334,17 @@ class MetricsCollector:
         """
         if scanned < 0 or flagged < 0 or downweighted < 0 or quarantined < 0:
             raise ValueError("injection scan counters must be non-negative")
-        self.increment("injection.scan.documents", scanned)
-        if flagged:
-            self.increment("injection.scan.action.flagged", flagged)
-        if downweighted:
-            self.increment("injection.scan.action.downweighted", downweighted)
-        if quarantined:
-            self.increment("injection.scan.action.quarantined", quarantined)
-        clean = scanned - flagged - downweighted - quarantined
-        if clean > 0:
-            self.increment("injection.scan.action.clean", clean)
+        with self._lock:
+            self.increment("injection.scan.documents", scanned)
+            if flagged:
+                self.increment("injection.scan.action.flagged", flagged)
+            if downweighted:
+                self.increment("injection.scan.action.downweighted", downweighted)
+            if quarantined:
+                self.increment("injection.scan.action.quarantined", quarantined)
+            clean = scanned - flagged - downweighted - quarantined
+            if clean > 0:
+                self.increment("injection.scan.action.clean", clean)
 
     def record_request(self, ctx):
         """
@@ -324,77 +353,81 @@ class MetricsCollector:
         Args:
             ctx: RequestContext
         """
-        # 缓存命中率
-        if ctx.cache_hit_level:
-            self.increment(f"cache.hit.{ctx.cache_hit_level}")
-        self.increment("cache.total")
+        with self._lock:
+            # 缓存命中率
+            if ctx.cache_hit_level:
+                self.increment(f"cache.hit.{ctx.cache_hit_level}")
+            self.increment("cache.total")
 
-        # Rewrite 成功率
-        if ctx.rewrite_result:
-            self.increment("rewrite.success")
-            if ctx.rewrite_result.fallback:
-                self.increment("rewrite.fallback")
-        else:
-            self.increment("rewrite.fail")
+            # Rewrite 成功率
+            if ctx.rewrite_result:
+                self.increment("rewrite.success")
+                if ctx.rewrite_result.fallback:
+                    self.increment("rewrite.fallback")
+            else:
+                self.increment("rewrite.fail")
 
-        # Evidence Gate 分数
-        if ctx.evidence_result:
-            self.observe_histogram("evidence.score", ctx.evidence_result.evidence_score)
-            self.increment(f"evidence.decision.{ctx.evidence_result.decision}")
+            # Evidence Gate 分数
+            if ctx.evidence_result:
+                self.observe_histogram("evidence.score", ctx.evidence_result.evidence_score)
+                self.increment(f"evidence.decision.{ctx.evidence_result.decision}")
 
-        # 降级
-        if ctx.degraded:
-            self.increment("degradation.total")
+            # 降级
+            if ctx.degraded:
+                self.increment("degradation.total")
 
-        # 检索证据注入信号扫描：scanned 由扫描器自己记录，拒答短路清空 kept 时
-        # 仍能准确反映扫描量。
-        scanned = getattr(ctx, "injection_scanned", 0)
-        if scanned:
-            self.record_injection_scan(
-                scanned=scanned,
-                flagged=len(getattr(ctx, "injection_flagged_doc_ids", []) or []),
-                downweighted=len(getattr(ctx, "injection_downweighted_doc_ids", []) or []),
-                quarantined=len(getattr(ctx, "injection_quarantined_doc_ids", []) or []),
-            )
+            # 检索证据注入信号扫描：scanned 由扫描器自己记录，拒答短路清空 kept 时
+            # 仍能准确反映扫描量。
+            scanned = getattr(ctx, "injection_scanned", 0)
+            if scanned:
+                self.record_injection_scan(
+                    scanned=scanned,
+                    flagged=len(getattr(ctx, "injection_flagged_doc_ids", []) or []),
+                    downweighted=len(getattr(ctx, "injection_downweighted_doc_ids", []) or []),
+                    quarantined=len(getattr(ctx, "injection_quarantined_doc_ids", []) or []),
+                )
+            if getattr(ctx, "injection_refused", False):
+                self.increment("injection.scan.action.refused")
 
-        # BLIP 触发统计
-        if hasattr(ctx, "blip_triggered") and ctx.blip_triggered:
-            self.increment("blip.triggered")
-        self.increment("blip.total")
+            # BLIP 触发统计
+            if hasattr(ctx, "blip_triggered") and ctx.blip_triggered:
+                self.increment("blip.triggered")
+            self.increment("blip.total")
 
-        # KV Pressure
-        if ctx.kv_pressure_at_entry > 0:
-            self.set_gauge("kv_pressure", ctx.kv_pressure_at_entry)
+            # KV Pressure
+            if ctx.kv_pressure_at_entry > 0:
+                self.set_gauge("kv_pressure", ctx.kv_pressure_at_entry)
 
-        # PRD §12: NLI 矛盾比例（Answer Gate）
-        if hasattr(ctx, "answer_gate_result") and ctx.answer_gate_result:
-            nli_score = ctx.answer_gate_result.nli_contradiction_score
-            self.observe_histogram("nli.contradiction_score", nli_score)
-            if nli_score > 0.5:
-                self.increment("nli.contradiction_high")
+            # PRD §12: NLI 矛盾比例（Answer Gate）
+            if hasattr(ctx, "answer_gate_result") and ctx.answer_gate_result:
+                self.increment("answer_gate.total")
+                nli_score = ctx.answer_gate_result.nli_contradiction_score
+                self.observe_histogram("nli.contradiction_score", nli_score)
+                if nli_score > 0.5:
+                    self.increment("nli.contradiction_high")
 
-        # PRD §12: Prefix Cache 命中/未命中
-        prefix_cache_hit = getattr(ctx, "prefix_cache_hit", None)
-        if isinstance(ctx, dict):
-            prefix_cache_hit = ctx.get("prefix_cache_hit")
-        if prefix_cache_hit is True:
-            self.increment("prefix_cache.hit")
-        elif prefix_cache_hit is False:
-            self.increment("prefix_cache.miss")
+            # PRD §12: Prefix Cache 命中/未命中
+            prefix_cache_hit = getattr(ctx, "prefix_cache_hit", None)
+            if isinstance(ctx, dict):
+                prefix_cache_hit = ctx.get("prefix_cache_hit")
+            if prefix_cache_hit is True:
+                self.increment("prefix_cache.hit")
+            elif prefix_cache_hit is False:
+                self.increment("prefix_cache.miss")
 
-        # PRD §12: Admission Control 拒绝/排队计数
-        if hasattr(ctx, "kv_pressure_at_entry"):
-            self.increment("admission.total")
-            # 在 pipeline 中 admission_reason 已记录到 audit log，此处统计通过/拒绝
-            if hasattr(ctx, "_admission_admitted"):
-                if ctx._admission_admitted:
-                    self.increment("admission.admitted")
-                else:
-                    self.increment("admission.rejected")
+            # PRD §12: Admission Control 拒绝/排队计数
+            if hasattr(ctx, "kv_pressure_at_entry"):
+                self.increment("admission.total")
+                # 在 pipeline 中 admission_reason 已记录到 audit log，此处统计通过/拒绝
+                if hasattr(ctx, "_admission_admitted"):
+                    if ctx._admission_admitted:
+                        self.increment("admission.admitted")
+                    else:
+                        self.increment("admission.rejected")
 
-        # 各阶段延迟
-        for stage, duration_ms in ctx.stage_timings.items():
-            self.observe_histogram(f"latency.{stage}", duration_ms)
+            # 各阶段延迟
+            for stage, duration_ms in ctx.stage_timings.items():
+                self.observe_histogram(f"latency.{stage}", duration_ms)
 
     def record_prefix_cache_hit(self):
         """PRD §12: Prefix Cache 命中"""
@@ -426,13 +459,14 @@ class MetricsCollector:
         ``to_prometheus_text`` has no label plumbing: a runtime-assembled name is
         the one shape this exporter can actually emit.
         """
-        self.increment("vllm.generation.attempts")
-        if succeeded:
-            self.increment("vllm.generation.attempt.success")
-            return
-        self.increment("vllm.generation.attempt.failed")
-        if failure_class:
-            self.increment(f"vllm.generation.attempt.failure_class.{failure_class}")
+        with self._lock:
+            self.increment("vllm.generation.attempts")
+            if succeeded:
+                self.increment("vllm.generation.attempt.success")
+                return
+            self.increment("vllm.generation.attempt.failed")
+            if failure_class:
+                self.increment(f"vllm.generation.attempt.failure_class.{failure_class}")
 
     def record_clip_path_attempt(self, *, outcome: str, detail: str = "", elapsed_ms: float = 0.0) -> None:
         """Record the terminal outcome of exactly one CLIP visual-recall attempt.
@@ -449,16 +483,20 @@ class MetricsCollector:
         label plumbing. It is passed through unchanged, so callers must pass a token from
         the closed vocabulary and never a query, a document id or an exception message.
         """
-        self.increment("clip.path.attempts")
-        base = f"clip.path.outcome.{outcome}"
-        if detail:
-            self.increment(f"{base}.{detail}")
-        else:
-            self.increment(base)
-        if elapsed_ms >= 0:
-            self.observe_histogram("clip.path.duration", elapsed_ms)
-        if outcome not in ("ok", "empty", "unset"):
-            self.increment("clip.path.degraded")
+        # Bound calls via self._lock when present; common.tracing.MetricsCollector
+        # uses a module-level lock inside increment()/observe_histogram() instead.
+        lock = getattr(self, "_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
+            self.increment("clip.path.attempts")
+            base = f"clip.path.outcome.{outcome}"
+            if detail:
+                self.increment(f"{base}.{detail}")
+            else:
+                self.increment(base)
+            if elapsed_ms >= 0:
+                self.observe_histogram("clip.path.duration", elapsed_ms)
+            if outcome not in ("ok", "empty", "unset"):
+                self.increment("clip.path.degraded")
 
     def record_clip_authorization_filtered(self, hidden_count: int) -> None:
         """Record that the visual path matched documents this caller may not see.
@@ -467,9 +505,11 @@ class MetricsCollector:
         ``rag_clip_path_degraded`` so an operator cannot read it as a recall failure. Only
         the count is recorded, never the document ids.
         """
-        self.increment("clip.path.authorization_filtered")
-        if hidden_count >= 0:
-            self.observe_histogram("clip.path.authorization_filtered_docs", float(hidden_count))
+        lock = getattr(self, "_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
+            self.increment("clip.path.authorization_filtered")
+            if hidden_count >= 0:
+                self.observe_histogram("clip.path.authorization_filtered_docs", float(hidden_count))
 
     def record_vllm_generation_request(self, *, outcome: str, retries: int, elapsed_ms: float) -> None:
         """Record the terminal outcome of exactly one ``route_chat`` call.
@@ -483,63 +523,65 @@ class MetricsCollector:
         deliberate: it failed before any HTTP attempt existed, and omitting it
         would make the request counter disagree with the outcome series.
         """
-        self.increment("vllm.generation.requests")
-        self.increment(f"vllm.generation.outcome.{outcome}")
-        if retries > 0:
-            self.increment("vllm.generation.retries", retries)
-        if elapsed_ms >= 0:
-            self.observe_histogram("vllm.generation.duration", elapsed_ms)
+        with self._lock:
+            self.increment("vllm.generation.requests")
+            self.increment(f"vllm.generation.outcome.{outcome}")
+            if retries > 0:
+                self.increment("vllm.generation.retries", retries)
+            if elapsed_ms >= 0:
+                self.observe_histogram("vllm.generation.duration", elapsed_ms)
 
     def get_stats(self) -> dict:
         """获取统计摘要"""
+        with self._lock:
 
-        def _percentile(values, p):
-            if not values:
-                return 0.0
-            sorted_vals = sorted(values)
-            idx = int(len(sorted_vals) * p)
-            return sorted_vals[min(idx, len(sorted_vals) - 1)]
+            def _percentile(values, p):
+                if not values:
+                    return 0.0
+                sorted_vals = sorted(values)
+                idx = int(len(sorted_vals) * p)
+                return sorted_vals[min(idx, len(sorted_vals) - 1)]
 
-        stats = {
-            "uptime_seconds": round(time.time() - self._start_time, 1),
-            "counters": dict(self._counters),
-            "gauges": dict(self._gauges),
-            "cache_hit_rate": {
-                "L1": self._counters.get("cache.hit.L1", 0) / max(self._counters.get("cache.total", 1), 1),
-                "L2": self._counters.get("cache.hit.L2", 0) / max(self._counters.get("cache.total", 1), 1),
-                "L2_SESSION": self._counters.get("cache.hit.L2_SESSION", 0)
-                / max(self._counters.get("cache.total", 1), 1),
-            },
-            "rewrite_fallback_rate": self._counters.get("rewrite.fallback", 0)
-            / max(self._counters.get("rewrite.success", 0) + self._counters.get("rewrite.fail", 0), 1),
-            # PRD §12: NLI 矛盾比例
-            "nli_contradiction_rate": self._counters.get("nli.contradiction_high", 0)
-            / max(self._counters.get("answer_gate.total", 1), 1),
-            # PRD §12: Prefix Caching 命中率
-            "prefix_cache_hit_rate": self._counters.get("prefix_cache.hit", 0)
-            / max(self._counters.get("prefix_cache.hit", 0) + self._counters.get("prefix_cache.miss", 0), 1),
-            # PRD §12: Redis 降级状态
-            "redis_degraded": self._counters.get("redis.degraded_events", 0),
-            # PRD §12: 缓存版本切换次数
-            "cache_epoch_switches": self._counters.get("cache.epoch_switches", 0),
-            # PRD §12: Admission 拒绝/排队计数
-            "admission": {
-                "total": self._counters.get("admission.total", 0),
-                "admitted": self._counters.get("admission.admitted", 0),
-                "rejected": self._counters.get("admission.rejected", 0),
-            },
-            "latency_percentiles": {},
-        }
-
-        for name, values in self._histograms.items():
-            stats["latency_percentiles"][name] = {
-                "p50": round(_percentile(values, 0.5), 2),
-                "p95": round(_percentile(values, 0.95), 2),
-                "p99": round(_percentile(values, 0.99), 2),
-                "count": len(values),
+            stats = {
+                "uptime_seconds": round(time.time() - self._start_time, 1),
+                "counters": dict(self._counters),
+                "gauges": dict(self._gauges),
+                "cache_hit_rate": {
+                    "L1": self._counters.get("cache.hit.L1", 0) / max(self._counters.get("cache.total", 1), 1),
+                    "L2": self._counters.get("cache.hit.L2", 0) / max(self._counters.get("cache.total", 1), 1),
+                    "L2_SESSION": self._counters.get("cache.hit.L2_SESSION", 0)
+                    / max(self._counters.get("cache.total", 1), 1),
+                },
+                "rewrite_fallback_rate": self._counters.get("rewrite.fallback", 0)
+                / max(self._counters.get("rewrite.success", 0) + self._counters.get("rewrite.fail", 0), 1),
+                # PRD §12: NLI 矛盾比例
+                "nli_contradiction_rate": self._counters.get("nli.contradiction_high", 0)
+                / max(self._counters.get("answer_gate.total", 1), 1),
+                # PRD §12: Prefix Caching 命中率
+                "prefix_cache_hit_rate": self._counters.get("prefix_cache.hit", 0)
+                / max(self._counters.get("prefix_cache.hit", 0) + self._counters.get("prefix_cache.miss", 0), 1),
+                # PRD §12: Redis 降级状态
+                "redis_degraded": self._counters.get("redis.degraded_events", 0),
+                # PRD §12: 缓存版本切换次数
+                "cache_epoch_switches": self._counters.get("cache.epoch_switches", 0),
+                # PRD §12: Admission 拒绝/排队计数
+                "admission": {
+                    "total": self._counters.get("admission.total", 0),
+                    "admitted": self._counters.get("admission.admitted", 0),
+                    "rejected": self._counters.get("admission.rejected", 0),
+                },
+                "latency_percentiles": {},
             }
 
-        return stats
+            for name, values in self._histograms.items():
+                stats["latency_percentiles"][name] = {
+                    "p50": round(_percentile(values, 0.5), 2),
+                    "p95": round(_percentile(values, 0.95), 2),
+                    "p99": round(_percentile(values, 0.99), 2),
+                    "count": len(values),
+                }
+
+            return stats
 
     def to_prometheus_text(self) -> str:
         """
@@ -548,22 +590,28 @@ class MetricsCollector:
         支持 counter / gauge / histogram 类型。
         用于 /metrics 端点暴露给 Prometheus 拉取。
         """
+        with self._lock:
+            counters = list(self._counters.items())
+            gauges = list(self._gauges.items())
+            histograms = {name: list(values) for name, values in self._histograms.items()}
+            uptime_seconds = round(time.time() - self._start_time, 1)
+
         lines = []
 
         # Counters
-        for name, value in self._counters.items():
+        for name, value in counters:
             safe_name = name.replace(".", "_").replace("-", "_")
             lines.append(f"# TYPE rag_{safe_name} counter")
             lines.append(f"rag_{safe_name} {value}")
 
         # Gauges
-        for name, value in self._gauges.items():
+        for name, value in gauges:
             safe_name = name.replace(".", "_").replace("-", "_")
             lines.append(f"# TYPE rag_{safe_name} gauge")
             lines.append(f"rag_{safe_name} {value}")
 
         # Histograms → summary (simplified: expose p50/p95/p99 + count)
-        for name, values in self._histograms.items():
+        for name, values in histograms.items():
             if not values:
                 continue
             safe_name = name.replace(".", "_").replace("-", "_")
@@ -582,7 +630,7 @@ class MetricsCollector:
 
         # Uptime
         lines.append("# TYPE rag_uptime_seconds gauge")
-        lines.append(f"rag_uptime_seconds {round(time.time() - self._start_time, 1)}")
+        lines.append(f"rag_uptime_seconds {uptime_seconds}")
 
         return "\n".join(lines) + "\n"
 
@@ -599,7 +647,8 @@ class AlertingManager:
     - 本仓库的**正式告警契约**是 `monitoring/prometheus/alerts.yml`：由外部
       Prometheus 加载、评估并触发 `RagAppDown` / `RagHighErrorRate` /
       `RagHighLatencyP95` / `RagRedisDegraded` / `RagHighLoginRateLimit` /
-      `RagRequestSaturation`。这些规则只引用 `/api/metrics` 真实 emit 的 series。
+      `RagRequestSaturation` / `RagInjectionScanRefusals`。这些规则只引用
+      `/api/metrics` 真实 emit 的 series。
     - 两套机制不可混为一谈：这里是**进程内**阈值比较，`config.json` 曾用于存放
       本引擎的自定义规则；该配置块已移除，因为它没有 canonical 消费者，留着会
       形成第二套"看起来像生产告警"的契约。规则阈值全部是 `DESIGN_TARGET`，
@@ -805,71 +854,72 @@ class AlertingManager:
 
     def _get_metric_value(self, metric_name: str) -> float | None:
         """从 MetricsCollector 获取指标值"""
-        # 优先从 gauges 读取
-        if metric_name in self.metrics._gauges:
-            return self.metrics._gauges[metric_name]
+        with self.metrics._lock:
+            # 优先从 gauges 读取
+            if metric_name in self.metrics._gauges:
+                return self.metrics._gauges[metric_name]
 
-        # 从 counters 读取（用于速率类指标）
-        if metric_name in self.metrics._counters:
-            return float(self.metrics._counters[metric_name])
+            # 从 counters 读取（用于速率类指标）
+            if metric_name in self.metrics._counters:
+                return float(self.metrics._counters[metric_name])
 
-        # 特殊计算：fallback_rate
-        if metric_name == "rewrite_fallback_rate":
-            total = self.metrics._counters.get("rewrite.success", 0) + self.metrics._counters.get("rewrite.fail", 0)
-            if total > 0:
-                return self.metrics._counters.get("rewrite.fallback", 0) / total
-            return 0.0
+            # 特殊计算：fallback_rate
+            if metric_name == "rewrite_fallback_rate":
+                total = self.metrics._counters.get("rewrite.success", 0) + self.metrics._counters.get("rewrite.fail", 0)
+                if total > 0:
+                    return self.metrics._counters.get("rewrite.fallback", 0) / total
+                return 0.0
 
-        # 特殊计算：cache_hit_rate
-        if metric_name == "cache_hit_rate_L1":
-            total = self.metrics._counters.get("cache.total", 0)
-            if total > 0:
-                return self.metrics._counters.get("cache.hit.L1", 0) / total
-            return 0.0
+            # 特殊计算：cache_hit_rate
+            if metric_name == "cache_hit_rate_L1":
+                total = self.metrics._counters.get("cache.total", 0)
+                if total > 0:
+                    return self.metrics._counters.get("cache.hit.L1", 0) / total
+                return 0.0
 
-        if metric_name == "cache_hit_rate_L2":
-            total = self.metrics._counters.get("cache.total", 0)
-            if total > 0:
-                return self.metrics._counters.get("cache.hit.L2", 0) / total
-            return 0.0
+            if metric_name == "cache_hit_rate_L2":
+                total = self.metrics._counters.get("cache.total", 0)
+                if total > 0:
+                    return self.metrics._counters.get("cache.hit.L2", 0) / total
+                return 0.0
 
-        # PRD §12: Prefix Caching 命中率
-        # Counter names must match the writers in record_request /
-        # record_prefix_cache_hit / record_prefix_cache_miss (`prefix_cache.hit`
-        # / `prefix_cache.miss`). They previously read the plural
-        # `prefix_cache.hits` / `prefix_cache.misses`, which no writer ever
-        # increments, so this rule could only ever observe zeros.
-        if metric_name == "prefix_cache_hit_rate":
-            hits = self.metrics._counters.get("prefix_cache.hit", 0)
-            misses = self.metrics._counters.get("prefix_cache.miss", 0)
-            total = hits + misses
-            # No samples means "not observed", not "perfect" and not "zero".
-            # Returning None makes check_alerts() skip the rule, so a cold
-            # prefix cache can never fire a false drop alert.
-            return hits / total if total > 0 else None
+            # PRD §12: Prefix Caching 命中率
+            # Counter names must match the writers in record_request /
+            # record_prefix_cache_hit / record_prefix_cache_miss (`prefix_cache.hit`
+            # / `prefix_cache.miss`). They previously read the plural
+            # `prefix_cache.hits` / `prefix_cache.misses`, which no writer ever
+            # increments, so this rule could only ever observe zeros.
+            if metric_name == "prefix_cache_hit_rate":
+                hits = self.metrics._counters.get("prefix_cache.hit", 0)
+                misses = self.metrics._counters.get("prefix_cache.miss", 0)
+                total = hits + misses
+                # No samples means "not observed", not "perfect" and not "zero".
+                # Returning None makes check_alerts() skip the rule, so a cold
+                # prefix cache can never fire a false drop alert.
+                return hits / total if total > 0 else None
 
-        # PRD §12: BLIP 触发率
-        if metric_name == "blip_trigger_rate":
-            triggered = self.metrics._counters.get("blip.triggered", 0)
-            total = self.metrics._counters.get("blip.total", 0)
-            return triggered / total if total > 0 else 0.0
+            # PRD §12: BLIP 触发率
+            if metric_name == "blip_trigger_rate":
+                triggered = self.metrics._counters.get("blip.triggered", 0)
+                total = self.metrics._counters.get("blip.total", 0)
+                return triggered / total if total > 0 else 0.0
 
-        # PRD §12: Cache 失败率
-        if metric_name == "cache.failure_rate":
-            # 从 Redis 降级事件估算缓存失败率
-            degraded = self.metrics._counters.get("redis.degraded_events", 0)
-            total = self.metrics._counters.get("cache.total", 1)
-            return degraded / total if total > 0 else 0.0
+            # PRD §12: Cache 失败率
+            if metric_name == "cache.failure_rate":
+                # 从 Redis 降级事件估算缓存失败率
+                degraded = self.metrics._counters.get("redis.degraded_events", 0)
+                total = self.metrics._counters.get("cache.total", 1)
+                return degraded / total if total > 0 else 0.0
 
-        # 从直方图取 p99
-        if metric_name in self.metrics._histograms:
-            values = self.metrics._histograms[metric_name]
-            if values:
-                sorted_v = sorted(values)
-                idx = int(len(sorted_v) * 0.99)
-                return sorted_v[min(idx, len(sorted_v) - 1)]
+            # 从直方图取 p99
+            if metric_name in self.metrics._histograms:
+                values = self.metrics._histograms[metric_name]
+                if values:
+                    sorted_v = sorted(values)
+                    idx = int(len(sorted_v) * 0.99)
+                    return sorted_v[min(idx, len(sorted_v) - 1)]
 
-        return None
+            return None
 
     def get_active_alerts(self) -> list[dict]:
         """获取当前活跃告警"""

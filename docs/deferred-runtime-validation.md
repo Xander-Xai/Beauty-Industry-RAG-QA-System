@@ -288,7 +288,7 @@
 
 ## VAL-ALERT-001 — Sustained alert evaluation
 
-- **Capability:** the six rules in `monitoring/prometheus/alerts.yml` firing correctly under real traffic shapes, and their thresholds being sane.
+- **Capability:** the seven rules in `monitoring/prometheus/alerts.yml` firing correctly under real traffic shapes, and their thresholds being sane.
 - **Current evidence level:** `PENDING` (rules `REPO_VERIFIED`, thresholds `DESIGN_TARGET`; one-shot evaluation is `VAL-OBS-002`).
 - **Reason deferred:** the threshold values have never met a real traffic shape, so they remain unvalidated numbers in a config file.
 - **Required environment / data:** a real Prometheus instance loading the rules, plus sustained load (overlaps `VAL-PERF-001`).

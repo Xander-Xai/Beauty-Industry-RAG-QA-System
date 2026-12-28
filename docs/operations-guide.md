@@ -19,7 +19,7 @@
 
 ## 1.1 告警 → 诊断 → 处置
 
-完整流程（11 个故障场景，每项含 Alert / 用户影响 / 诊断 / 立即处置 / 降级模式 / 回滚 / 需采集证据 / 恢复验证）见 [SLO 与故障 Runbook](slo-runbook.md)。本节只给出入口对照，避免值班同学在两处文档间反复跳转。
+完整流程（12 个故障场景，每项含 Alert / 用户影响 / 诊断 / 立即处置 / 降级模式 / 回滚 / 需采集证据 / 恢复验证）见 [SLO 与故障 Runbook](slo-runbook.md)。本节只给出入口对照，避免值班同学在两处文档间反复跳转。
 
 | 告警 | 第一动作 | Runbook 章节 |
 |---|---|---|
@@ -64,7 +64,7 @@ rag_cache_total      counter   参与缓存判定的请求总数
 
 ### 仓库里唯一正式的告警契约
 
-`monitoring/prometheus/alerts.yml`（6 条规则，由外部 Prometheus 加载）。
+`monitoring/prometheus/alerts.yml`（7 条规则，由外部 Prometheus 加载）。
 本仓库不存在第二套告警规则：`config.json` 里的 `alerting.rules` 配置块已移除，
 `monitoring/otel_tracer.py` 里的进程内 `AlertingManager` 是**未接入 canonical 请求路径的遗留类**，
 不要把它的规则当成 Prometheus 规则。判定依据见
@@ -182,7 +182,7 @@ rate(rag_vllm_generation_outcome_budget_exhausted[5m]) / clamp_min(rate(rag_vllm
 
 `clamp_min` 不是可选的：分母为 0 时该表达式返回 `NaN`，而不是 0。
 
-指标本身**没有**对应的告警规则。`monitoring/prometheus/alerts.yml` 仍是 6 条规则，新增指标尚未接入
+指标本身**没有**对应的告警规则。`monitoring/prometheus/alerts.yml` 当前是 7 条规则（新增的是 `RagInjectionScanRefusals`，不是 vLLM 指标），这些 vLLM 指标尚未接入
 告警契约；本仓库也没有任何告警在生产触发过的证据。
 
 ### 这条契约不覆盖的范围

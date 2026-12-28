@@ -33,8 +33,8 @@
 | Performance metrics | Design targets | Numerical latency/QPS claims below have no benchmark artifact and are not verified production results |
 | Performance evidence artifact | Implemented in code; no run yet | `benchmarks/performance.py` implements a seven-file contract where an unexecuted run records `null` rather than `0` and carries a `blocked_reason`; `artifacts/performance/` contains only its README, so no QPS/P95/P99 has been measured |
 | Structured audit trail | Implemented in code | `common/audit.py` emits business-action events with a stable 9-field schema, forced redaction and request-id correlation; persisted to Redis Stream + daily JSONL. **Nine** action types are registered in `KNOWN_ACTIONS`: `auth.login.success`, `auth.login.failure`, `auth.login.rate_limited`, `admin.user.create`, `admin.role.update`, `media.access.denied`, `knowledge.epoch.seal`, `knowledge.source.trust_decision`, `knowledge.source.quarantine`. No SIEM forwarding, and no `knowledge.epoch.activate` event because no activate endpoint exists |
-| Alerting | Implemented as configuration | `monitoring/prometheus/alerts.yml` defines 6 alerts over metrics the canonical collector actually emits; every threshold is a `DESIGN_TARGET`. No production Prometheus evaluates them and no alert has fired in production |
-| SLO / runbook | Documented; objectives are targets | `docs/slo-runbook.md` defines 5 objectives and 8 incident procedures against degradation paths that exist in code. No objective has been met or measured |
+| Alerting | Implemented as configuration | `monitoring/prometheus/alerts.yml` defines 7 alerts over metrics the canonical collector actually emits; every threshold is a `DESIGN_TARGET`. No production Prometheus evaluates them and no alert has fired in production |
+| SLO / runbook | Documented; objectives are targets | `docs/slo-runbook.md` defines 5 objectives and 12 incident procedures against degradation paths that exist in code. No objective has been met or measured |
 | OpenTelemetry export | Exporter implemented and test-covered; disabled by default; runtime closed loop pending | `monitoring/otel_exporter.py` adds an opt-in OTLP path with non-fatal failure semantics and a span-attribute allow-list; with `OTEL_EXPORT_ENABLED=false` no span processor is attached, and the exporter package is an optional dependency in `requirements-otel.txt`. Application -> exporter -> collector -> backend -> queried span is `PENDING` |
 | In-process alert engine | Legacy; not wired into the canonical request path | `monitoring/otel_tracer.py` contains an older in-process `AlertingManager` that no module under `app.py`, `api/` or `core/` constructs. It is not the Prometheus rule set and must not be described as the alert contract; the unconsumed `config.json` -> `alerting.rules` block that fed it was removed |
 
@@ -101,7 +101,7 @@ All performance figures below are **design targets or model estimates**, not ver
 > | §10.6 语义安全缓存 | `CURRENT` | `requires_context=true` 仅同 session 复用 |
 > | §10.7 CLIP 缓存策略（已移除） | `CURRENT` | 已删除 query-hash CLIP embedding cache |
 > | §11 权限与安全审计 | `CURRENT` | 掩码/过滤表达式/拦截原因入审计；query SHA256 脱敏 |
-> | §12 可观测性 | `CURRENT`（追踪钩子、OTLP exporter 默认关闭、`/api/metrics`、6 条告警、10 面板）+ `PENDING_VALIDATION`（运行期闭环、生产触发、面板填充）+ `HISTORICAL_DESIGN`（Jaeger thrift agent 路径，已移除） | 本节列出的 KV / GPU / batch 指标**多数不存在**；真实存在的是 `rag_*` 原始计数器，边界见 evidence map |
+> | §12 可观测性 | `CURRENT`（追踪钩子、OTLP exporter 默认关闭、`/api/metrics`、7 条告警、10 面板）+ `PENDING_VALIDATION`（运行期闭环、生产触发、面板填充）+ `HISTORICAL_DESIGN`（Jaeger thrift agent 路径，已移除） | 本节列出的 KV / GPU / batch 指标**多数不存在**；真实存在的是 `rag_*` 原始计数器，边界见 evidence map |
 > | §12.1 KV Cache 分类与监控 | `HISTORICAL_DESIGN` | Shared / Per-request 分类未实现为独立监控项；`kv_pressure` 经 `/api/stats` 暴露但无告警 |
 > | §12.2 离线反馈闭环 | `CURRENT`（A/B 平台 `common/ab_testing.py` 已接入 `core/pipeline.py`；反馈 review 门控已实现）+ `DESIGN_TARGET`（每周采样 500 条人工标注、2000 条标注样本集、每周贝叶斯优化 RRF 权重、ROC 调阈值、1 周 A/B 后全量发布） | **没有任何一条自动学习闭环在运行**；A/B 代码路径存在但未配置任何实验 |
 > | §13 API 服务拆分 | `HISTORICAL_DESIGN` | `/rewrite`、`/generate` 及其 P99 目标是拆分设计；当前主线是单体 |
@@ -611,7 +611,7 @@ L2 Private Cache	query_hash + version + role_mask + dept_mask	存储特定权限
   `nli_contradiction_rate`、`prefix_cache_hit_rate`、`redis_degraded`）。
   由此可知本节**已经可以**得到：L1/L2 命中率、Rewrite 降级率、NLI 矛盾比例、
   Prefix Caching 命中率、降级触发次数、Admission 计数、Evidence Gate 分数分布
-  （用 `histogram_quantile`）、BLIP 触发率、KV Pressure。6 条告警规则与 10 面板 Grafana JSON
+  （用 `histogram_quantile`）、BLIP 触发率、KV Pressure。7 条告警规则与 10 面板 Grafana JSON
   只引用其中一部分，且**不引用** `rag_kv_pressure`、`rag_blip_*`、`rag_evidence_*`、
   `rag_nli_*`、`rag_prefix_cache_*`、`rag_admission_total` —— 这些 series 存在但**没有任何告警或面板**。
 
