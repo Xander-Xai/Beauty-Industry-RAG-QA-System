@@ -150,6 +150,8 @@ class GraphFact(BaseModel):
     evidence_doc_ids: tuple[str, ...] = ()
     provenance: Mapping[str, Any] = Field(default_factory=dict)
     confidence: Decimal = Decimal("0")
+    role_mask: int = 0
+    dept_mask: int = 0
     extra: Mapping[str, Any] = Field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
@@ -218,8 +220,8 @@ def permission_of(metadata: Mapping[str, Any] | None) -> tuple[int, int]:
         return (0, 0)
     role = metadata.get("role_mask")
     dept = metadata.get("dept_mask")
-    role_int = role if type(role) is int else 0
-    dept_int = dept if type(dept) is int else 0
+    role_int = role if role.__class__ is int else 0
+    dept_int = dept if dept.__class__ is int else 0
     return (role_int, dept_int)
 
 

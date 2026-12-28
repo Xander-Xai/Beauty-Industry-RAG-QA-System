@@ -811,8 +811,8 @@ class ParallelRecallManager:
                             "graph_path": list(fact.path),
                             "graph_hop_count": fact.hop_count,
                             "graph_completeness": result.completeness,
-                            "role_mask": 0,
-                            "dept_mask": 0,
+                            "role_mask": fact.role_mask,
+                            "dept_mask": fact.dept_mask,
                         },
                     )
                 )

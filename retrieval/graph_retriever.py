@@ -377,13 +377,14 @@ class GraphRetriever:
         content_hashes = [str(item) for item in (row.get("content_hashes") or [])]
 
         metadata = {
-            "role_mask": object_properties.get("role_mask", 0),
-            "dept_mask": object_properties.get("dept_mask", 0),
+            "role_mask": object_properties.get("role_mask"),
+            "dept_mask": object_properties.get("dept_mask"),
         }
         if not is_document_authorized(metadata, request.user_role_mask, request.user_dept_mask):
             # Second authorisation check: the Cypher predicate is the primary
             # boundary, this is the backstop that makes a mistake in one of
-            # them fail closed rather than leak.
+            # them fail closed rather than leak. Missing or malformed masks
+            # are not defaulted to the public sentinel.
             return None
 
         evidence_chunk_ids = _as_id_tuple(object_properties.get("chunk_id"))
@@ -411,6 +412,8 @@ class GraphRetriever:
                 "content_hashes": content_hashes,
             },
             confidence=confidence,
+            role_mask=metadata["role_mask"],
+            dept_mask=metadata["dept_mask"],
             extra={"object_properties": dict(object_properties)},
         )
 
@@ -421,7 +424,7 @@ def _as_id_tuple(value: Any) -> tuple[str, ...]:
         return ()
     if isinstance(value, str):
         return (value,) if value else ()
-    if isinstance(value, (list, tuple, set)):
+    if isinstance(value, list | tuple | set):
         return tuple(str(item) for item in value if item)
     return (str(value),)
 

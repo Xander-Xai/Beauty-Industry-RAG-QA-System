@@ -189,7 +189,7 @@ def mask_bits(mask: Any) -> list[int]:
 
 
 def _to_int(value: Any, default: int = 0) -> int:
-    if type(value) is int:
+    if value.__class__ is int:
         return value
     try:
         return int(str(value))
@@ -348,9 +348,10 @@ class Neo4jGraphStore:
             r.properties_json = row.properties_json
         """
         rows = [self._relation_row(relation) for relation in relations]
+        written = 0
         for batch in _batched(rows, batch_size):
             self._run_write(statement, {"rows": batch})
-            written = len(batch)
+            written += len(batch)
         return written
 
     def delete_expired_facts(
@@ -686,9 +687,9 @@ def _json_safe(value: Any) -> Any:
     """Convert a property bag into something JSON can serialise."""
     if isinstance(value, Mapping):
         return {str(key): _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, list | tuple):
         return [_json_safe(item) for item in value]
-    if isinstance(value, (str, int, float, bool)) or value is None:
+    if isinstance(value, str | int | float | bool) or value is None:
         return value
     return str(value)
 

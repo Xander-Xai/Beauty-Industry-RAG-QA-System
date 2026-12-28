@@ -432,7 +432,7 @@ class SqlGraphStore:
           AND e.doc_version_epoch = :epoch
           AND {entity_auth}
         ORDER BY w.depth, w.object_id
-        LIMIT :max_results
+        LIMIT :limit_plus_one
         """
         rows = self._connection.execute(
             statement,
@@ -440,7 +440,7 @@ class SqlGraphStore:
                 "epoch": epoch,
                 "as_of": as_of,
                 "max_depth": int(max_depth),
-                "max_results": int(max_results),
+                "limit_plus_one": int(max_results) + 1,
                 "entity_ids": json.dumps(list(entity_ids), ensure_ascii=False),
                 "relation_types": json.dumps(list(relation_types), ensure_ascii=False),
                 "hub_node_types": json.dumps(list(hub_node_types), ensure_ascii=False),
@@ -449,6 +449,8 @@ class SqlGraphStore:
                 "user_dept_mask": int(user_dept_mask),
             },
         ).fetchall()
+        truncated = len(rows) > int(max_results)
+        rows = rows[: int(max_results)]
         hits = [
             SqlHit(
                 subject_id=row["subject_id"],
@@ -464,7 +466,7 @@ class SqlGraphStore:
         ]
         return SqlTraversal(
             hits=hits,
-            truncated=len(rows) >= int(max_results),
+            truncated=truncated,
             row_count=len(rows),
         )
 

@@ -90,38 +90,57 @@ class _FakeGraphRetriever:
     therefore visible as a wrong fact id.
     """
 
-    def __init__(self, *, gate: threading.Event | None = None, delay: float = 0.0):
+    def __init__(
+        self,
+        *,
+        gate: threading.Event | None = None,
+        barrier: threading.Barrier | None = None,
+        delay: float = 0.0,
+    ):
         self._gate = gate
+        self._barrier = barrier
         self._delay = delay
         self.calls: list[tuple[str, int, int]] = []
         self._lock = threading.Lock()
+        self._in_flight = 0
+        self.max_in_flight = 0
 
     def retrieve(self, request) -> GraphRetrievalResult:
         with self._lock:
             self.calls.append((request.query, request.user_role_mask, request.user_dept_mask))
-        if self._gate is not None:
-            # Hold the request inside the graph path so a second request
-            # genuinely overlaps it.
-            self._gate.wait(timeout=5)
-        if self._delay:
-            import time
+            self._in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self._in_flight)
+        try:
+            if self._barrier is not None:
+                # Deterministically prove that both identities are inside
+                # retrieve() at the same time.
+                self._barrier.wait(timeout=10)
+            if self._gate is not None:
+                # Hold the request inside the graph path so a second request
+                # genuinely overlaps it.
+                self._gate.wait(timeout=5)
+            if self._delay:
+                import time
 
-            time.sleep(self._delay)
+                time.sleep(self._delay)
 
-        role = request.user_role_mask
-        if role == ALICE_ROLE:
-            facts = [_fact(ALICE_FACT_ID, "chunk-alice", "Alice成分")]
-        elif role == BOB_ROLE:
-            facts = [_fact(BOB_FACT_ID, "chunk-bob", "Bob成分")]
-        else:
-            facts = []
-        return GraphRetrievalResult(
-            facts=facts,
-            entity_ids=[f.subject_id for f in facts],
-            path_count=len(facts),
-            completeness="COMPLETE",
-            doc_version_epoch=request.epoch,
-        )
+            role = request.user_role_mask
+            if role == ALICE_ROLE:
+                facts = [_fact(ALICE_FACT_ID, "chunk-alice", "Alice成分")]
+            elif role == BOB_ROLE:
+                facts = [_fact(BOB_FACT_ID, "chunk-bob", "Bob成分")]
+            else:
+                facts = []
+            return GraphRetrievalResult(
+                facts=facts,
+                entity_ids=[f.subject_id for f in facts],
+                path_count=len(facts),
+                completeness="COMPLETE",
+                doc_version_epoch=request.epoch,
+            )
+        finally:
+            with self._lock:
+                self._in_flight -= 1
 
 
 class _ExplodingGraphRetriever:
@@ -187,10 +206,26 @@ def test_manager_exposes_no_request_level_graph_attribute():
 
     This is the structural guard: a future change that reintroduces a
     ``self._last_*`` style attribute fails here rather than in production.
+    It inspects a normally initialized manager before and after a graph query.
     """
-    manager = ParallelRecallManager.__new__(ParallelRecallManager)
-    forbidden = [name for name in vars(manager) if "graph_result" in name or "last_graph" in name]
-    assert forbidden == [], f"request-level graph state on the shared manager: {forbidden}"
+    manager = ParallelRecallManager()
+    try:
+        manager._graph_retriever = _FakeGraphRetriever()
+        manager._recall_es_fallback = lambda *args, **kwargs: []
+
+        def forbidden_graph_state() -> list[str]:
+            return [name for name in vars(manager) if "graph_result" in name or "last_graph" in name]
+
+        assert forbidden_graph_state() == [], "request-level graph state on the shared manager"
+
+        outcome = _execute(manager, role=ALICE_ROLE, dept=ALICE_DEPT, top_k=_graph_only_top_k())
+
+        assert outcome.graph_result is not None
+        assert forbidden_graph_state() == [], "request-level graph state on the shared manager"
+        assert all(value is not outcome.graph_result for value in vars(manager).values())
+        assert all(ALICE_FACT_ID not in repr(value) for value in vars(manager).values())
+    finally:
+        manager._clip_pool.shutdown(wait=False)
 
 
 def test_execute_returns_the_graph_payload_it_produced():
@@ -208,8 +243,8 @@ def test_execute_returns_the_graph_payload_it_produced():
 
 def test_two_identities_running_graph_retrieval_concurrently_do_not_see_each_other():
     """Concurrent graph requests must not exchange their typed payload."""
-    gate = threading.Event()
-    retriever = _FakeGraphRetriever(gate=gate)
+    barrier = threading.Barrier(2, timeout=10)
+    retriever = _FakeGraphRetriever(barrier=barrier)
     manager = _manager(retriever)
 
     started = threading.Barrier(2, timeout=10)
@@ -221,11 +256,14 @@ def test_two_identities_running_graph_retrieval_concurrently_do_not_see_each_oth
     with ThreadPoolExecutor(max_workers=2) as pool:
         alice_future = pool.submit(run, ALICE_ROLE, ALICE_DEPT)
         bob_future = pool.submit(run, BOB_ROLE, BOB_DEPT)
-        # Both requests are inside the graph path at the same time.
-        assert retriever.calls == [] or True
         alice = alice_future.result(timeout=15)
         bob = bob_future.result(timeout=15)
 
+    assert retriever.max_in_flight == 2, "the two graph retrievals did not actually overlap"
+    assert {call[1:] for call in retriever.calls} == {
+        (ALICE_ROLE, ALICE_DEPT),
+        (BOB_ROLE, BOB_DEPT),
+    }
     assert alice.graph_result is not None and bob.graph_result is not None
     assert alice.graph_result is not bob.graph_result, "the two requests shared one payload object"
     assert [f.fact_id for f in alice.graph_result.facts] == [ALICE_FACT_ID]
