@@ -58,13 +58,14 @@
 Reconciled candidate: `HEAD` (resolved by `scripts/check_repo_consistency.py` at verification time;
 a commit cannot embed its own SHA without making the value stale).
 Post-reconciliation verification date: 2026-12-28.
-- Runtime version: `config.json` → `system.version` (`2.3.0`); release history is recorded in
-  `CHANGELOG.md`. The repository has no GitHub Release and no tag at audit time.
+- Runtime version: `config.json` → `system.version` (`2.4.0`); release history is recorded in
+  `CHANGELOG.md`. At the original 2026-10-06 reconciliation this repository had no GitHub Release;
+  the latest formal release is now `v2.4.0`.
 - Version labelling: the string `v2.5` appears in current docs and in the filename
   `docs/validation/v2.5-runtime-security-validation.md`. It is a **historical working
   milestone / development-phase label**, not a repository release and not the canonical
-  runtime version. At this verification date the canonical runtime version was `2.3.0`
-  with post-release changes recorded under `[Unreleased]`; it is now `2.4.0`. Filenames
+  runtime version. The canonical runtime version is `2.4.0` with post-release changes recorded
+  under `[Unreleased]`. Filenames
   are deliberately not renamed so existing links keep resolving.
 - External validation boundary: see [External validation pending](#external-validation-pending).
   Code + deterministic tests are never evidence of real-model quality, production latency/QPS, or

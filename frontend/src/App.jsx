@@ -49,7 +49,13 @@ function getStoredJson(key) {
 
 /** Parse backend error response consistently — handles both ErrorResponse and plain errors. */
 function parseError(err) {
-  return err.detail?.detail || err.detail || err.error || (err.detail?.error) || null
+  if (!err || typeof err !== 'object') return null
+  if (typeof err.detail === 'string') return err.detail
+  if (err.detail && typeof err.detail === 'object') {
+    if (typeof err.detail.detail === 'string') return err.detail.detail
+    if (typeof err.detail.error === 'string') return err.detail.error
+  }
+  return typeof err.error === 'string' ? err.error : null
 }
 
 /** Extract a human-readable message from a failed HTTP response. */
@@ -467,7 +473,7 @@ export default function App() {
       }
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({ detail: resp.statusText }))
-        throw new Error(parseError(err))
+        throw new Error(parseError(err) || `HTTP ${resp.status}`)
       }
       const data = await resp.json()
       window.open(data.url, '_blank', 'noopener,noreferrer')
@@ -526,7 +532,7 @@ export default function App() {
         const baseMessage = parseError(err) || `HTTP ${response.status}`
         if (response.status === 503) {
           const retryAfter = err.retry_after ?? err.detail?.retry_after
-          const retrySuffix = retryAfter ? ` Retry after ${retryAfter} seconds.` : ''
+          const retrySuffix = retryAfter !== null && retryAfter !== undefined ? ` Retry after ${retryAfter} seconds.` : ''
           throw new Error(`${baseMessage}${retrySuffix}`)
         }
         throw new Error(baseMessage)

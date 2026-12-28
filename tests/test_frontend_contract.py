@@ -19,7 +19,7 @@ def _function_body(source: str, start_marker: str, end_marker: str) -> str:
 
 def _hex_to_rgb(hex_color: str):
     value = hex_color.lstrip("#")
-    return tuple(int(value[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    return tuple(int(value[i : i + 2], 16) / 255 for i in (0, 2, 4))
 
 
 def _linearize(channel: float) -> float:
@@ -27,7 +27,7 @@ def _linearize(channel: float) -> float:
 
 
 def _relative_luminance(hex_color: str) -> float:
-    r, g, b = [_linearize(c) for c in _hex_to_rgb(hex_color)]
+    r, g, b = (_linearize(c) for c in _hex_to_rgb(hex_color))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
@@ -69,7 +69,7 @@ def test_send_message_surfaces_503_retry_after_and_logs_out_on_refresh_failure()
     body = _function_body(app, "const sendMessage", "const handleKeyDown")
     assert "response.status === 503" in body
     assert "retry_after" in body
-    refresh_branch = body[body.index("response.status === 401"):]
+    refresh_branch = body[body.index("response.status === 401") :]
     assert "refreshAccessToken()" in refresh_branch
     assert "handleLogout()" in refresh_branch
 
@@ -102,7 +102,7 @@ def test_chat_container_and_error_banners_have_aria_roles():
     assert 'className="login-error" role="alert"' in app
     assert 'className="admin-error" role="alert"' in app
     assert 'className="notice notice-error" role="alert"' in app
-    assert 'role={msg.role' in app and "'alert'" in app
+    assert "role={msg.role" in app and "'alert'" in app
 
 
 def test_error_and_success_tokens_meet_wcag_aa_on_tinted_backgrounds():

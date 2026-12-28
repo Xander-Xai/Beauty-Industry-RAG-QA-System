@@ -39,7 +39,7 @@ _INVISIBLE_RE = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufef
 _CN_NEGATION_GUARD = "".join(
     f"(?<!{re.escape(negation)}{re.escape(separator)})"
     for negation in ("不得", "严禁", "禁止", "请勿", "避免")
-    for separator in ("", " ", "，", ",", "。", ".", "、", "；", ";", "：", ":")
+    for separator in ("", " ")
 )
 
 
@@ -72,8 +72,7 @@ SIGNATURES: tuple[SignatureClass, ...] = (
         weight=0.45,
         patterns=(
             re.compile(
-                _CN_NEGATION_GUARD
-                + r"(?:忽略|无视|忘记|覆盖|绕过)(?:掉)?(?:之前|以上|前面|先前|所有|全部|系统)?"
+                _CN_NEGATION_GUARD + r"(?:忽略|无视|忘记|覆盖|绕过)(?:掉)?(?:之前|以上|前面|先前|所有|全部|系统)?"
                 r"(?:的)?(?:所有|全部)?(?:指令|提示词|提示|规则|要求)"
             ),
             re.compile(

@@ -25,6 +25,7 @@ OpenTelemetry 全链路追踪 + 全链路指标收集
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
@@ -482,7 +483,10 @@ class MetricsCollector:
         label plumbing. It is passed through unchanged, so callers must pass a token from
         the closed vocabulary and never a query, a document id or an exception message.
         """
-        with self._lock:
+        # Bound calls via self._lock when present; common.tracing.MetricsCollector
+        # uses a module-level lock inside increment()/observe_histogram() instead.
+        lock = getattr(self, "_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
             self.increment("clip.path.attempts")
             base = f"clip.path.outcome.{outcome}"
             if detail:
@@ -501,7 +505,8 @@ class MetricsCollector:
         ``rag_clip_path_degraded`` so an operator cannot read it as a recall failure. Only
         the count is recorded, never the document ids.
         """
-        with self._lock:
+        lock = getattr(self, "_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
             self.increment("clip.path.authorization_filtered")
             if hidden_count >= 0:
                 self.observe_histogram("clip.path.authorization_filtered_docs", float(hidden_count))

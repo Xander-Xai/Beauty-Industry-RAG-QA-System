@@ -366,6 +366,8 @@ def _qdrant_client_kwargs(qdrant_cfg: dict) -> dict:
     kwargs: dict = {}
     if url:
         kwargs["url"] = url
+        if api_key and url.lower().startswith("http://"):
+            logger.warning("QDRANT_API_KEY is configured with a plaintext http:// QDRANT_URL")
     else:
         kwargs["host"] = qdrant_cfg.get("host", "localhost")
         kwargs["port"] = qdrant_cfg.get("port", 6333)
@@ -380,6 +382,7 @@ def _qdrant_client_kwargs(qdrant_cfg: dict) -> dict:
         https = bool(api_key)
     if https and not url:
         kwargs["https"] = True
+    kwargs["timeout"] = float(qdrant_cfg.get("timeout", 2.0))
     return kwargs
 
 
