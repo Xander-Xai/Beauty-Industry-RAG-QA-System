@@ -326,7 +326,12 @@ class ParallelRecallManager:
             path did not run, was disabled, failed, or degraded.
         """
         from auth.bitmask_rbac import build_qdrant_filter, build_qdrant_image_filter
-        from common.release_contract import current_manifest, filter_release_candidates, industrial_enabled
+        from common.release_contract import (
+            current_manifest,
+            filter_release_candidates,
+            graph_capability_enabled,
+            industrial_enabled,
+        )
 
         # None means "use the canonical full topology".  A caller-supplied
         # mapping is instead the topology for *this request*: omitted paths are
@@ -423,7 +428,7 @@ class ParallelRecallManager:
             # 只有在本次请求被判定为实体/关系/多跳/法规影响类问题时才提交；
             # 普通文档问答不经过这一路。失败不触发 ES Fallback，也不阻断其它路。
             graph_cfg = top_k_per_path.get("graph_retrieval")
-            if graph_cfg is not None and graph_cfg.get("enabled", False):
+            if graph_cfg is not None and graph_cfg.get("enabled", False) and graph_capability_enabled(config):
                 futures[
                     executor.submit(
                         self._recall_graph,
@@ -449,6 +454,8 @@ class ParallelRecallManager:
                             )
                         results = outcome.results
                         graph_result = outcome.graph_result
+                        if graph_result is not None and getattr(graph_result, "degraded", False):
+                            failed_paths.add(path_name)
                     else:
                         results = outcome
                     if path_name == "clip_visual":
@@ -716,7 +723,7 @@ class ParallelRecallManager:
         except Exception:  # pragma: no cover - older/newer clients
             _UnexpectedResponse = ()
 
-        if isinstance(exc, (ImportError, ModuleNotFoundError)):
+        if isinstance(exc, ImportError | ModuleNotFoundError):
             return ClipPathOutcome.MODEL_UNAVAILABLE, "not_installed"
         if isinstance(exc, FileNotFoundError):
             return ClipPathOutcome.MODEL_UNAVAILABLE, "missing_weights"

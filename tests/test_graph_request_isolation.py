@@ -36,6 +36,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
+import retrieval.parallel_recall as parallel_recall_module
 from core.pipeline_context import RecallResult
 from knowledge_graph.models import GraphFact, GraphRetrievalResult
 from retrieval.parallel_recall import ParallelRecallManager
@@ -48,6 +49,17 @@ BOB_ROLE, BOB_DEPT = 0b0010, 0b0100
 
 ALICE_FACT_ID = "fact-for-alice"
 BOB_FACT_ID = "fact-for-bob"
+
+
+@pytest.fixture(autouse=True)
+def _enable_graph_capability(monkeypatch):
+    """These isolation tests exercise the graph path directly, so open its runtime gate."""
+    monkeypatch.delenv("RAG_RELEASE_PROFILE", raising=False)
+    monkeypatch.setitem(
+        parallel_recall_module.config,
+        "graph",
+        {**parallel_recall_module.config.get("graph", {}), "enabled": True},
+    )
 
 
 def _fact(fact_id: str, chunk_id: str, label: str) -> GraphFact:

@@ -19,7 +19,7 @@ import time
 
 from common.audit import log_audit_event
 from common.config import get_config_dict
-from common.release_contract import filter_release_candidates, industrial_enabled
+from common.release_contract import filter_release_candidates, graph_capability_enabled, industrial_enabled
 from core.exceptions import InfrastructureError
 from retrieval.injection_scan import DOWNWEIGHT, FLAG, QUARANTINE, REFUSE
 
@@ -424,6 +424,11 @@ class OnlineRAGPipeline:
                 graph_result = recall_outcome.graph_result if recall_outcome is not None else None
                 if graph_result is not None:
                     ctx.graph_result = graph_result
+                    if getattr(graph_result, "degraded", False):
+                        self._mark_graph_degraded(
+                            ctx,
+                            f"graph_retrieval_degraded:{getattr(graph_result, 'degraded_reason', '') or 'retrieval_degraded'}",
+                        )
 
                 # PRD §12: Track CLIP sync timeout
                 ctx.clip_sync_timeout = clip_use and not any(r.source == "clip_visual" for r in ctx.recall_results)
@@ -806,6 +811,13 @@ class OnlineRAGPipeline:
         }
         return hashlib.sha256(json.dumps(scoped, sort_keys=True).encode()).hexdigest()
 
+    @staticmethod
+    def _mark_graph_degraded(ctx, reason: str) -> None:
+        ctx.degraded = True
+        existing = ctx.fallback_reason or ""
+        if reason not in existing:
+            ctx.fallback_reason = f"{existing};{reason}" if existing else reason
+
     def _decide_graph_path(self, ctx):
         """Decide whether this request should use the graph retrieval path.
 
@@ -817,14 +829,10 @@ class OnlineRAGPipeline:
         * the question links to at least one entity that exists in the graph.
 
         A question that does not link to an entity keeps the existing
-        retrieval path untouched.
+        retrieval path untouched. A graph-store outage is recorded as a
+        request degradation so the shared answer cache is bypassed.
         """
-        graph_cfg = config.get("graph", {}) or {}
-        if not graph_cfg.get("enabled", False):
-            return None
-        if industrial_enabled():
-            # The industrial profile is fail-closed: the graph path is not
-            # part of the reviewed release contract yet.
+        if not graph_capability_enabled(config):
             return None
         try:
             manager = self.parallel_recall
@@ -832,6 +840,13 @@ class OnlineRAGPipeline:
             decision = retriever.route(ctx.rewrite_result.rewritten_query)
         except Exception as exc:
             logger.debug(f"graph path unavailable, keeping the document path: {exc}")
+            self._mark_graph_degraded(ctx, f"graph_retrieval_unavailable:{type(exc).__name__}")
+            return None
+        if decision.degraded:
+            self._mark_graph_degraded(
+                ctx,
+                f"graph_retrieval_degraded:{decision.degraded_reason or 'route_degraded'}",
+            )
             return None
         if not decision.uses_graph:
             return None
