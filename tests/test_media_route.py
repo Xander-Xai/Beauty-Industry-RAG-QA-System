@@ -459,9 +459,7 @@ class TestMediaEndpointQdrantConfiguration:
             _FakeQdrantRecord(doc_id="key_doc", role_mask=0, dept_mask=0, status="active")
         )
         mock_qdrant.return_value = qdrant_client
-        mock_get_minio.return_value = _mock_minio(
-            available=True, url="https://minio.example.com/signed/key_doc"
-        )
+        mock_get_minio.return_value = _mock_minio(available=True, url="https://minio.example.com/signed/key_doc")
 
         client = TestClient(app)
         resp = client.get("/api/media/key_doc")
