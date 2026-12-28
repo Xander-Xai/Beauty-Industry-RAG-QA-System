@@ -4,6 +4,12 @@
 
 Accepted — 2026-11-27
 
+> Naming/location note (2026-12-28): this ADR is filed under `docs/decisions/` for
+> link stability. The later [ADR 0001](../adr/0001-dual-track-closeout-boundary.md)
+> and [ADR 0002](../adr/0002-synthetic-fixture-inline-provenance.md) use the
+> `docs/adr/` numeric convention; they are separate decisions, not a renumbering or
+> replacement of this document.
+
 ## Context
 
 The canonical industrial Compose contract runs one FastAPI process/worker on one

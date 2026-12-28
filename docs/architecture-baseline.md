@@ -2,7 +2,7 @@
 
 **工业治理基线**：[工业发布合同](industrial-release-contract.md) 已随 PR #161 合入主线，描述 fail-closed 发布准入实现及其验收边界；这不代表真实工业数据审定或生产部署已完成。#155 排序实验入口也已合入主线，但排序收益裁决仍等待真实资产与匹配语料评测。保留离线 OCR/CLIP + 在线按需视觉召回；工业模式禁用无独立审定的 BLIP 实时内容注入和裸图片路径。
 
-更新时间：2026-11-26（工业发布主线状态复核；canonical 架构图收敛到本文件，README 仅保留第一屏简化视图）
+更新时间：2026-12-28（同步 PR #198/#199 与 L2 运行/可观测性修复 #05–#08；canonical 架构图收敛到本文件，README 仅保留第一屏简化视图）
 
 本文件是“整体架构”“几路召回”“如何重排”“如何控制幻觉”等架构问题的唯一事实基线。README、PRD、代码注释和历史表述稿发生冲突时，以当前主链路代码、配置和架构契约测试为准。
 
@@ -189,11 +189,13 @@ BLIP 不应描述为固定的离线建库步骤。当前主链路是在视觉查
 - Elasticsearch 下推状态、知识版本、角色和部门过滤。
 - 所有召回适配器保留角色和部门元数据，融合前统一通过位掩码 RBAC 二次过滤。
 - ES Fallback 复用正常 BM25 的权限查询，不能绕过权限。
-- 缓存键包含知识版本、权限指纹、排序策略版本和检索配置，公开数据才进入进程内 L1，其他权限组合使用 Redis L2。法规问答、带图片请求、具有运行时 A/B 覆盖的请求及已标记降级的请求绕过回答缓存；显式 CE fallback 不写缓存。文本键没有图像内容指纹或实验分组身份，不允许共享缓存污染多模态回答及 A/B 对照。真实分数校准、模型内容版本和未标记的降级仍需专项验收。
+- 缓存键包含知识版本、权限指纹、排序策略版本和检索配置，公开数据才进入进程内 L1，其他权限组合使用 Redis L2。法规问答、带图片请求、具有运行时 A/B 覆盖的请求及已标记降级的请求绕过回答缓存；显式 CE fallback 不写缓存。命中注入扫描处置（`injection_refused` / quarantined / downweighted / flagged）的响应同样不写共享回答缓存（#05）。文本键没有图像内容指纹或实验分组身份，不允许共享缓存污染多模态回答及 A/B 对照。真实分数校准、模型内容版本和未标记的降级仍需专项验收。
 
 ## 重排、证据门控与生成
 
 RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 CrossEncoder 集成精排到 Top 10。当前在线调用使用请求内批量预测；跨请求异步聚合接口虽然存在，但没有接入这条主调用，因此不要声称“当前主链路已经完成跨请求动态微批”。
+
+精排后、Evidence Gate 前有唯一的检索侧注入签名扫描 choke point：`core/pipeline.py::_apply_injection_containment` 调用 `retrieval/injection_scan.py::scan_evidence`，按字面量签名和启发式权重给出 flag / downweight / quarantine / 可选 refuse（`refuse_enabled` 默认关闭）。quarantine 文档在证据评分、evidence locking 和 prompt 格式化前移除；所有动作都是逐请求、非持久，不改变入库内容。签名是枚举字面量，改写、翻译或编码可绕过，且没有测得误报率；它不是 prompt-injection 免疫，也不替代提示词结构边界或入库侧内容扫描。命中扫描的响应不写共享缓存（#05）；`core/run_report.py` 记录 `injection_scan` 阶段，拒绝请求归类为 `rejected_by_injection_scan`。
 
 生成前的 Evidence Gate 综合以下四项：
 
@@ -216,6 +218,7 @@ RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 Cr
 - **Elasticsearch 安全**：Compose 启用 `xpack.security.enabled=true`，在线/离线客户端优先读取环境凭据；本地已用真实认证 ES 8.11 验证（匿名/错误凭据 401、writer mapping + `search_after`、在线 BM25 检索）。
 - **知识版本激活**：构建/校验/封存可自动化，但**激活 `knowledge_version_epoch` 是显式人工发布步骤**，没有自动 activation。
 - **本地真实验证等级（LOCAL_REAL_VALIDATION）**：上述 Redis 多进程、nginx / `TRUSTED_PROXIES`、认证 ES、认证 Prometheus 抓取均已在本地真实依赖上执行，证据见 [v2.5 working-milestone runtime/security validation](validation/v2.5-runtime-security-validation.md)。这**不等于**生产集群验证。
+- **运行期探针与媒体路径（#06）**：`GET /api/health` 的 Qdrant 探针使用真实 `get_collections()`（沿用 `QDRANT_URL`/`QDRANT_API_KEY`/`QDRANT_HTTPS` 覆盖与 readiness 的凭据契约），不是 `healthcheck()`；`/api/media/{doc_id}` 在 Qdrant 查询异常时返回 503 `dependency_unavailable`，不伪装成 404；`RequestContext.get_total_latency_ms()` 在存在 `total` 时不再重复累加阶段耗时；MinIO 端点支持 `MINIO_ENDPOINT` 环境变量覆盖配置。outline 提取复用 `LLMClient._build_messages` 并解析 `route_chat` 的 dict/str 返回。
 - **仍属外部验证边界**：Redis Cluster/Sentinel 生产拓扑、云负载均衡拓扑、多节点 ES/TLS、长期 Prometheus/Grafana 运维、生产 HA/SLO，以及单 4B / 14B vLLM GPU 部署，均未在本仓库验证。
 
 ## 可观测性与评测边界
@@ -226,13 +229,14 @@ RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 Cr
 
 | 能力 | 实现位置 | 说明 |
 |---|---|---|
-| Prometheus 指标端点 | `api/routes.py` → `monitoring/otel_tracer.py::MetricsCollector` | `/api/metrics` 暴露 `rag_*` series；`/api/stats` 暴露计算字段 |
+| Prometheus 指标端点 | `api/routes.py` → `monitoring/otel_tracer.py::MetricsCollector` | `/api/metrics` 暴露 `rag_*` series（含 `rag_injection_scan_*`）；`/api/stats` 暴露计算字段 |
 | 结构化企业动作审计 | `common/audit.py` | 统一 9 字段 schema、强制脱敏、request_id 关联、持久 JSONL authority + 有界 Redis Stream buffer |
+| 检索侧注入签名扫描 | `retrieval/injection_scan.py`、`core/pipeline.py`、`core/run_report.py` | 字面量签名 + 启发式权重，逐请求非持久；命中响应不写共享缓存；`run_report` 记录 `injection_scan` 与 `rejected_by_injection_scan`；不是 prompt-injection 免疫 |
 | 性能产物框架 | `benchmarks/performance.py`、`artifacts/performance/` | 七文件契约；未测量即 `null`，绝不写 `0`；状态由实际观测推导 |
-| Prometheus 告警规则 | `monitoring/prometheus/alerts.yml` | 6 条规则，只引用真实 emit 的 series |
-| Grafana 仪表盘 JSON | `monitoring/grafana/dashboards/rag-overview.json` | 10 个面板，只用真实指标 |
-| SLO 与故障 Runbook | `docs/slo-runbook.md` | 5 个目标 + 11 个处置流程，按代码中真实存在的降级路径编写 |
-| OTLP exporter 实现 | `monitoring/otel_exporter.py` | 可选启用、失败不影响业务、span 属性白名单 |
+| Prometheus 告警规则 | `monitoring/prometheus/alerts.yml` | 7 条规则，只引用真实 emit 的 series；`RagInjectionScanRefusals` 基于 `rag_injection_scan_action_refused`（#07，自启动预置 0） |
+| Grafana 仪表盘 JSON | `monitoring/grafana/dashboards/rag-overview.json` | 10 个面板，只用真实指标；p50 quantile 为 `0.5`（#07） |
+| SLO 与故障 Runbook | `docs/slo-runbook.md` | 5 个目标 + 12 个处置流程（含 `InjectionRefusal`），按代码中真实存在的降级路径编写 |
+| OTLP exporter 实现 | `monitoring/otel_exporter.py` | 可选启用、失败不影响业务、span 属性白名单；导出器状态通过 `_publish_exporter_state` 发布到 canonical collector（#07） |
 
 ### LOCAL_REAL_VALIDATION（本地单主机、真实依赖上跑过）
 
@@ -250,7 +254,7 @@ RRF 融合与去重之后，先由 BiEncoder 宽保留 Top 150，再由两个 Cr
 ### DESIGN_TARGET（写进文档的目标值，没有任何实测支撑）
 
 - SLO 全部目标值（99.5% / <1% / ≤2000ms / ≥99% / 100%）
-- Prometheus 告警阈值（6 条规则里的每一个数字）
+- Prometheus 告警阈值（7 条规则里的每一个数字）
 - 容量阈值（例如 `RagRequestSaturation` 的在途请求上限 50）
 - PRD 的 P95≈2s / P99≤3s / QPS 12–18 —— 均为推导模型，不是实测
 

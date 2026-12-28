@@ -28,7 +28,7 @@
 - **多模态知识工程：** 解析 PDF、DOCX、XLSX、文本及图片；OCR/CLIP 接口和资产路径可配置，真实模型 smoke 尚未完成。
 - **离线构建与版本：** 文档切分、文本/图像向量化、Qdrant 与 Elasticsearch 写入、快照校验、epoch 封存；激活需人工操作。
 - **混合检索与重排：** 在线动态 2–4 路召回、加权 RRF、BiEncoder 与双 CrossEncoder；真实 Dense/Hybrid/重排质量仍待外部模型和语料验证。
-- **证据约束问答：** 生成前 Evidence Gate、生成后 Answer Gate、来源字段与拒答路径。它们是实现机制，不是法规事实核验或 prompt-injection 免疫证明。
+- **证据约束问答：** 生成前 Evidence Gate、生成后 Answer Gate、来源字段与拒答路径。PR #198 在重排后增加检索侧字面量签名扫描（flag / downweight / quarantine / 可选 refuse，逐请求非持久，命中响应不写共享缓存）；它是纵深防御，不是法规事实核验或 prompt-injection 免疫证明。
 - **权限与会话：** RS256 身份、role/dept 掩码 RBAC、权限和知识版本隔离、owner-scoped 会话与缓存约束；真实部署权限策略仍需验收。
 - **模型路由与可观测：** 4B/14B 路由契约、指标/告警配置和可选 OTLP exporter；真实 GPU 拓扑与可观测闭环未验证。
 - **评测与发布治理：** 检索/答案评测工具、来源审批与证据 manifest 契约、工业 profile 的 fail-closed 代码路径；真实工业发布验收未完成。
@@ -48,7 +48,8 @@ flowchart TB
   CACHE -->|miss 或 bypass| RET[动态召回：BGE / BM25 / Rewrite / CLIP]
   RET --> FILTER[RBAC 复核 + 加权 RRF]
   FILTER --> RANK[BiEncoder + 双 CrossEncoder]
-  RANK --> EG[Evidence Gate]
+  RANK --> SCAN[检索侧注入签名扫描]
+  SCAN --> EG[Evidence Gate]
   EG --> GEN[配置的模型端点]
   GEN --> AG[Answer Gate]
   AG --> RESP[答案 / 引用 / 审计字段]
@@ -143,6 +144,8 @@ Industrial Profile 是 fail-closed 的发布候选配置，不是更轻量的 Qu
 | 尚未验证 | Dense/Hybrid 与重排质量、RAGAS、真实模型/GPU、浏览器端到端、Kubernetes、性能/可观测闭环和工业生产验收 |
 
 逐能力证据与最新验证记录分别见[证据地图](docs/evidence-map.md)、[验证索引](docs/deferred-runtime-validation.md)及 GitHub [Actions](https://github.com/Xander-Xai/Beauty-Industry-RAG-QA-System/actions)。外部模型、人工法规审阅、授权数据、GPU 和部署环境缺失时，相关任务保持未验证。
+
+依赖安全：PR #199 通过失败关闭的 `scripts/security/run_pip_audit.py` 对 Pillow 13.0.0 的 `CVE-2026-137940`（`ImageMath`）采用时间受限 waiver；它于 2027-01-10 到期，且 `ImageMath` 一旦出现在扫描路径即失败。该 waiver 不是漏洞修复，扫描门禁本身未被削弱。
 
 The Kubernetes manifests have 31 static checks in `tests/deploy/test_k8s_manifests.py`; these are static contract checks only and do not prove a real cluster deployment.
 
