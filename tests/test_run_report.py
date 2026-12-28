@@ -242,3 +242,55 @@ def test_every_spec_stage_appears_exactly_once(stage_count):
     names = [stage.stage for stage in report.stages]
     assert len(names) == len(set(names))
     assert "evidence_gate" in names
+
+
+def test_injection_scan_stage_sits_between_rerank_and_evidence_gate():
+    report = build_run_report(_refused_run())
+    names = [stage.stage for stage in report.stages]
+    assert names.index("cross_encoder_ensemble") < names.index("injection_scan") < names.index("evidence_gate")
+
+
+def test_injection_scan_stage_reports_executed_from_recorded_latency():
+    ctx = _refused_run()
+    ctx.stage_timings["injection_scan"] = 0.1
+    report = build_run_report(ctx)
+    assert _stage(report, "injection_scan").status == STATUS_EXECUTED
+
+
+def test_injection_refusal_is_named_distinctly_and_beats_cache_state():
+    from core.run_report import OUTCOME_CACHE_HIT, OUTCOME_REJECTED_BY_INJECTION_SCAN
+
+    ctx = _ctx()
+    ctx.injection_refused = True
+    ctx.cache_hit_level = "L1"
+    report = build_run_report(ctx)
+
+    assert OUTCOME_REJECTED_BY_INJECTION_SCAN == "rejected_by_injection_scan"
+    assert report.outcome == OUTCOME_REJECTED_BY_INJECTION_SCAN
+    assert report.outcome != OUTCOME_CACHE_HIT
+
+
+@pytest.mark.parametrize("level", ["L1", "L2", "L2_SESSION"])
+def test_real_cache_hit_levels_are_the_only_cache_hit_outcomes(level):
+    ctx = _ctx()
+    ctx.cache_hit_level = level
+
+    assert build_run_report(ctx).outcome == "answered_from_cache"
+
+
+@pytest.mark.parametrize(
+    "level",
+    [
+        "MISS",
+        "DISABLED",
+        "DISABLED_RELEASE_REVALIDATION",
+        "DISABLED_REQUEST_POLICY",
+        "DISABLED_REGULATION",
+        "DISABLED_UNSCOPED",
+    ],
+)
+def test_cache_miss_and_disabled_levels_are_not_answered_from_cache(level):
+    ctx = _ctx()
+    ctx.cache_hit_level = level
+
+    assert build_run_report(ctx).outcome != "answered_from_cache"

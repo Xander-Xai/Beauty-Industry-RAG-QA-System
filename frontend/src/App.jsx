@@ -49,7 +49,13 @@ function getStoredJson(key) {
 
 /** Parse backend error response consistently — handles both ErrorResponse and plain errors. */
 function parseError(err) {
-  return err.detail?.detail || err.detail || err.error || (err.detail?.error) || null
+  if (!err || typeof err !== 'object') return null
+  if (typeof err.detail === 'string') return err.detail
+  if (err.detail && typeof err.detail === 'object') {
+    if (typeof err.detail.detail === 'string') return err.detail.detail
+    if (typeof err.detail.error === 'string') return err.detail.error
+  }
+  return typeof err.error === 'string' ? err.error : null
 }
 
 /** Extract a human-readable message from a failed HTTP response. */
@@ -259,7 +265,7 @@ export default function App() {
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        throw new Error(await parseResponseError(response))
+        throw new Error(parseError(data) || `HTTP ${response.status}`)
       }
 
       setAccessToken(data.access_token)
@@ -303,6 +309,7 @@ export default function App() {
       if (resp.status === 401 && accessToken) {
         const refreshedToken = await refreshAccessToken()
         if (!refreshedToken) {
+          handleLogout()
           setHistoryError('Session expired. Please sign in again.')
           return
         }
@@ -331,7 +338,7 @@ export default function App() {
       })
       if (resp.status === 401 && accessToken) {
         const refreshedToken = await refreshAccessToken()
-        if (!refreshedToken) { setStatsError('Session expired. Please sign in again.'); return }
+        if (!refreshedToken) { handleLogout(); setStatsError('Session expired. Please sign in again.'); return }
         resp = await fetch(apiUrl('/api/stats'), {
           headers: buildAuthHeaders(refreshedToken),
         })
@@ -358,7 +365,7 @@ export default function App() {
       })
       if (resp.status === 401) {
         const refreshedToken = await refreshAccessToken()
-        if (!refreshedToken) { setAdminError('Session expired. Please sign in again.'); return }
+        if (!refreshedToken) { handleLogout(); setAdminError('Session expired. Please sign in again.'); return }
         const retry = await fetch(apiUrl('/api/auth/users'), {
           headers: buildAuthHeaders(refreshedToken),
         })
@@ -390,7 +397,7 @@ export default function App() {
       })
       if (resp.status === 401) {
         const refreshedToken = await refreshAccessToken()
-        if (!refreshedToken) { setAdminError('Session expired. Please sign in again.'); return }
+        if (!refreshedToken) { handleLogout(); setAdminError('Session expired. Please sign in again.'); return }
         const retry = await fetch(apiUrl('/api/auth/users'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...buildAuthHeaders(refreshedToken) },
@@ -420,15 +427,15 @@ export default function App() {
         roles: user.roles || [],
         departments: user.departments || [],
       }
-      const resp = await fetch(apiUrl(`/api/auth/users/${user.user_id}/roles`), {
+      const resp = await fetch(apiUrl(`/api/auth/users/${encodeURIComponent(user.user_id)}/roles`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...buildAuthHeaders() },
         body: JSON.stringify(payload),
       })
       if (resp.status === 401) {
         const refreshedToken = await refreshAccessToken()
-        if (!refreshedToken) { setAdminError('Session expired. Please sign in again.'); return }
-        const retry = await fetch(apiUrl(`/api/auth/users/${user.user_id}/roles`), {
+        if (!refreshedToken) { handleLogout(); setAdminError('Session expired. Please sign in again.'); return }
+        const retry = await fetch(apiUrl(`/api/auth/users/${encodeURIComponent(user.user_id)}/roles`), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', ...buildAuthHeaders(refreshedToken) },
           body: JSON.stringify(payload),
@@ -451,19 +458,22 @@ export default function App() {
 
   const openEvidence = async (docId) => {
     try {
-      let resp = await fetch(apiUrl(`/api/media/${docId}`), {
+      let resp = await fetch(apiUrl(`/api/media/${encodeURIComponent(docId)}`), {
         headers: buildAuthHeaders(),
       })
       if (resp.status === 401 && accessToken) {
         const refreshedToken = await refreshAccessToken()
-        if (!refreshedToken) throw new Error('Session expired. Please sign in again.')
-        resp = await fetch(apiUrl(`/api/media/${docId}`), {
+        if (!refreshedToken) {
+          handleLogout()
+          throw new Error('Session expired. Please sign in again.')
+        }
+        resp = await fetch(apiUrl(`/api/media/${encodeURIComponent(docId)}`), {
           headers: buildAuthHeaders(refreshedToken),
         })
       }
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({ detail: resp.statusText }))
-        throw new Error(parseError(err))
+        throw new Error(parseError(err) || `HTTP ${resp.status}`)
       }
       const data = await resp.json()
       window.open(data.url, '_blank', 'noopener,noreferrer')
@@ -511,12 +521,21 @@ export default function App() {
         const refreshedToken = await refreshAccessToken()
         if (refreshedToken) {
           response = await attemptSend(refreshedToken)
+        } else {
+          handleLogout()
+          throw new Error('Session expired. Please sign in again.')
         }
       }
 
       if (!response.ok) {
-        const err = await response.json().catch(() => ({ detail: response.statusText }))
-        throw new Error(parseError(err))
+        const err = await response.json().catch(() => ({}))
+        const baseMessage = parseError(err) || `HTTP ${response.status}`
+        if (response.status === 503) {
+          const retryAfter = err.retry_after ?? err.detail?.retry_after
+          const retrySuffix = retryAfter !== null && retryAfter !== undefined ? ` Retry after ${retryAfter} seconds.` : ''
+          throw new Error(`${baseMessage}${retrySuffix}`)
+        }
+        throw new Error(baseMessage)
       }
 
       const data = await response.json()
@@ -584,10 +603,10 @@ export default function App() {
         </div>
       </header>
 
-      {metadataError && <div className="notice">{metadataError}</div>}
+      {metadataError && <div className="notice" role="alert">{metadataError}</div>}
 
       {authRequired && !loginEnabled && (
-        <div className="notice notice-error">
+        <div className="notice notice-error" role="alert">
           JWT login is required for this deployment, but the backend has not enabled token signing yet.
         </div>
       )}
@@ -598,19 +617,21 @@ export default function App() {
             value={loginForm.username}
             onChange={(e) => setLoginForm(prev => ({ ...prev, username: e.target.value }))}
             placeholder="Username"
+            aria-label="Username"
             autoComplete="username"
           />
           <input
             value={loginForm.password}
             onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))}
             placeholder="Password"
+            aria-label="Password"
             type="password"
             autoComplete="current-password"
           />
           <button type="submit" disabled={loginLoading || !loginForm.username || !loginForm.password}>
             {loginLoading ? 'Signing in...' : 'Sign in'}
           </button>
-          {loginError && <span className="login-error">{loginError}</span>}
+          {loginError && <span className="login-error" role="alert">{loginError}</span>}
         </form>
       )}
 
@@ -665,15 +686,15 @@ export default function App() {
               {usersLoading ? 'Loading...' : 'Refresh'}
             </button>
           </div>
-          {adminError && <div className="admin-error">{adminError}</div>}
+          {adminError && <div className="admin-error" role="alert">{adminError}</div>}
 
           <div className="admin-section">
             <h4>Create User</h4>
             <form className="admin-create-form" onSubmit={createUser}>
-              <input value={createForm.user_id} onChange={(e) => setCreateForm(p => ({...p, user_id: e.target.value}))} placeholder="User ID" />
-              <input value={createForm.username} onChange={(e) => setCreateForm(p => ({...p, username: e.target.value}))} placeholder="Username" />
-              <input value={createForm.password} onChange={(e) => setCreateForm(p => ({...p, password: e.target.value}))} placeholder="Password" type="password" />
-              <input value={createForm.display_name} onChange={(e) => setCreateForm(p => ({...p, display_name: e.target.value}))} placeholder="Display Name" />
+              <input value={createForm.user_id} onChange={(e) => setCreateForm(p => ({...p, user_id: e.target.value}))} placeholder="User ID" aria-label="User ID" />
+              <input value={createForm.username} onChange={(e) => setCreateForm(p => ({...p, username: e.target.value}))} placeholder="Username" aria-label="New user username" />
+              <input value={createForm.password} onChange={(e) => setCreateForm(p => ({...p, password: e.target.value}))} placeholder="Password" aria-label="New user password" type="password" />
+              <input value={createForm.display_name} onChange={(e) => setCreateForm(p => ({...p, display_name: e.target.value}))} placeholder="Display Name" aria-label="Display name" />
               <div className="admin-matrix">
                 {roleNames.map(name => (
                   <label key={name}>
@@ -767,7 +788,7 @@ export default function App() {
               {historyLoading ? 'Loading...' : 'Refresh'}
             </button>
           </div>
-          {historyError && <div className="admin-error">{historyError}</div>}
+          {historyError && <div className="admin-error" role="alert">{historyError}</div>}
           {sessionHistory && (
             <div className="utility-panel-content">
               <div className="meta-bar">
@@ -815,7 +836,7 @@ export default function App() {
               {statsLoading ? 'Loading...' : 'Refresh'}
             </button>
           </div>
-          {statsError && <div className="admin-error">{statsError}</div>}
+          {statsError && <div className="admin-error" role="alert">{statsError}</div>}
           {stats && (
             <div className="utility-panel-content">
               <div className="stats-grid">
@@ -862,7 +883,7 @@ export default function App() {
         </section>
       )}
 
-      <main className="chat-area">
+      <main className="chat-area" role="log" aria-live="polite">
         {messages.length === 0 && (
           <div className="empty-state">
             <div className="empty-icon">?</div>
@@ -875,7 +896,7 @@ export default function App() {
         )}
 
         {messages.map((msg, i) => (
-          <div key={i} className={`message message-${msg.role}`}>
+          <div key={i} className={`message message-${msg.role}`} role={msg.role === 'error' ? 'alert' : undefined}>
             <div className="message-avatar">
               {msg.role === 'user' ? 'U' : msg.role === 'assistant' ? 'A' : '!'}
             </div>
@@ -937,6 +958,7 @@ export default function App() {
                   : 'Type a single-turn query...'
             }
             rows={1}
+            aria-label="Chat message"
             className="chat-input"
             disabled={authRequired && !accessToken}
           />

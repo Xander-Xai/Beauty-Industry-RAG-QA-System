@@ -19,7 +19,7 @@ from common.config import get_config_dict
 _config = get_config_dict()
 
 _minio_cfg = _config.get("minio", {})
-MINIO_ENDPOINT = _minio_cfg.get("endpoint", "minio:9000")
+MINIO_ENDPOINT = os.environ.get("MINIO_ENDPOINT", "") or _minio_cfg.get("endpoint", "minio:9000")
 # SEC-2: MinIO 凭证从环境变量读取，不再使用硬编码默认值
 MINIO_ACCESS_KEY = os.environ.get("MINIO_ACCESS_KEY", "") or _minio_cfg.get("access_key", "")
 MINIO_SECRET_KEY = os.environ.get("MINIO_SECRET_KEY", "") or _minio_cfg.get("secret_key", "")

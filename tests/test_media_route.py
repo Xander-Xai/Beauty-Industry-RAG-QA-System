@@ -369,17 +369,33 @@ class TestMediaEndpointNotFound:
         app.dependency_overrides.clear()
 
     @patch("api.routes.QdrantClient")
-    def test_qdrant_exception_treated_as_not_found(self, mock_qdrant):
-        """Qdrant connection failure is treated as document not found (404)."""
+    def test_qdrant_exception_fails_closed_with_503(self, mock_qdrant):
+        """Qdrant connectivity/query failure must fail closed as 503, never 404."""
+        app.dependency_overrides[require_identity] = lambda: _make_identity()
+        qdrant_client = MagicMock()
+        qdrant_client.scroll.side_effect = RuntimeError("Qdrant connection refused")
+        mock_qdrant.return_value = qdrant_client
+
+        client = TestClient(app)
+        resp = client.get("/api/media/any_doc")
+
+        assert resp.status_code == 503
+        data = resp.json()
+        assert data["detail"]["error"] == "dependency_unavailable"
+        qdrant_client.close.assert_called_once()
+        app.dependency_overrides.clear()
+
+    @patch("api.routes.QdrantClient")
+    def test_qdrant_constructor_exception_fails_closed_with_503(self, mock_qdrant):
+        """Even construction failure is a dependency outage, not a missing document."""
         app.dependency_overrides[require_identity] = lambda: _make_identity()
         mock_qdrant.side_effect = RuntimeError("Qdrant connection refused")
 
         client = TestClient(app)
         resp = client.get("/api/media/any_doc")
 
-        assert resp.status_code == 404
-        data = resp.json()
-        assert data["detail"]["error"] == "not_found"
+        assert resp.status_code == 503
+        assert resp.json()["detail"]["error"] == "dependency_unavailable"
         app.dependency_overrides.clear()
 
 
@@ -427,6 +443,32 @@ class TestMediaEndpointMinioUnavailable:
 
 
 # ── URL structure validation ────────────────────────────────────────────────
+
+
+class TestMediaEndpointQdrantConfiguration:
+    """Qdrant auth configuration and temporary-client cleanup for /api/media."""
+
+    @patch("api.routes.QdrantClient")
+    @patch("common.minio_client.get_minio_client")
+    def test_media_qdrant_uses_env_api_key_and_closes_client(self, mock_get_minio, mock_qdrant, monkeypatch):
+        app.dependency_overrides[require_identity] = lambda: _make_identity()
+        monkeypatch.setenv("QDRANT_API_KEY", "media-qdrant-key")
+        monkeypatch.delenv("QDRANT_URL", raising=False)
+        monkeypatch.delenv("QDRANT_HTTPS", raising=False)
+        qdrant_client = _setup_qdrant_scroll(
+            _FakeQdrantRecord(doc_id="key_doc", role_mask=0, dept_mask=0, status="active")
+        )
+        mock_qdrant.return_value = qdrant_client
+        mock_get_minio.return_value = _mock_minio(available=True, url="https://minio.example.com/signed/key_doc")
+
+        client = TestClient(app)
+        resp = client.get("/api/media/key_doc")
+
+        assert resp.status_code == 200
+        assert mock_qdrant.call_args.kwargs["api_key"] == "media-qdrant-key"
+        assert mock_qdrant.call_args.kwargs["https"] is True
+        qdrant_client.close.assert_called_once()
+        app.dependency_overrides.clear()
 
 
 class TestMediaEndpointUrlStructure:

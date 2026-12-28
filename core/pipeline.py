@@ -855,10 +855,12 @@ class OnlineRAGPipeline:
             ctx.request_id, input_tokens, ctx.max_output_tokens, business_type
         )
         ctx.kv_pressure_at_entry = self.admission.get_pressure()
+        ctx._admission_admitted = bool(admitted)
         return admitted, reason, priority
 
     def _handle_rejection(self, ctx, reason: str) -> str:
         """处理准入拒绝 - 按优先级降级（PRD §5.2.5 / §9 + 审计拦截原因记录）"""
+        ctx._admission_admitted = False
         # PRD §9: P2 极端过载返回 503
         if reason in ("critical_p2_rejected",):
             # The status travels out of band on `http_status_override`, not inside
@@ -1267,7 +1269,7 @@ class OnlineRAGPipeline:
         要求模型输出 outline 列表，后续续写时按大纲定位未完成章节。
         """
         try:
-            messages = self._build_messages(ctx)
+            messages = self.llm_client._build_messages(ctx)
             messages.append(
                 {
                     "role": "user",
@@ -1280,12 +1282,20 @@ class OnlineRAGPipeline:
             )
 
             endpoint_key = self.llm_client._resolve_endpoint(target_model)
-            answer = self.llm_client.router.route_chat(
+            router_result = self.llm_client.router.route_chat(
                 endpoint_key,
                 messages=messages,
                 max_tokens=128,
                 temperature=0.0,
             )
+            if isinstance(router_result, dict):
+                answer = router_result.get("content", "")
+            elif isinstance(router_result, str):
+                answer = router_result
+            else:
+                answer = ""
+            if not isinstance(answer, str):
+                answer = ""
 
             # 解析 JSON 大纲
             import re
@@ -1304,12 +1314,16 @@ class OnlineRAGPipeline:
         if industrial_enabled():
             return
         try:
-            # Image-dependent, experimental and degraded answers are not shared text-cache entries.
+            # Image-dependent, experimental, degraded and injection-affected answers are not shared text-cache entries.
             if (
                 ctx.image_path
                 or ctx.ab_experiment
                 or ctx.degraded
                 or ctx.ce_stage_provenance == "deterministic_fallback"
+                or getattr(ctx, "injection_refused", False)
+                or getattr(ctx, "injection_quarantined_doc_ids", None)
+                or getattr(ctx, "injection_downweighted_doc_ids", None)
+                or getattr(ctx, "injection_flagged_doc_ids", None)
             ):
                 return
             if (

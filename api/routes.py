@@ -343,6 +343,49 @@ def _elasticsearch_client_kwargs(es_cfg: dict) -> dict:
     return kwargs
 
 
+def _close_client(client) -> None:
+    """Close a temporary probe client without letting cleanup mask the probe outcome."""
+    close = getattr(client, "close", None)
+    if not callable(close):
+        return
+    try:
+        close()
+    except Exception as e:
+        logger.debug(f"Temporary client close failed: {e}")
+
+
+def _qdrant_client_kwargs(qdrant_cfg: dict) -> dict:
+    """Build Qdrant client kwargs matching the runtime/readiness credential contract.
+
+    ``QDRANT_API_KEY`` / ``QDRANT_URL`` / ``QDRANT_HTTPS`` override config values.
+    When an API key is configured without an explicit HTTPS choice, HTTPS is
+    enabled to match ``api/readiness.py``'s industrial probe pairing.
+    """
+    api_key = os.environ.get("QDRANT_API_KEY", "") or qdrant_cfg.get("api_key", "")
+    url = os.environ.get("QDRANT_URL", "") or qdrant_cfg.get("url", "")
+    kwargs: dict = {}
+    if url:
+        kwargs["url"] = url
+        if api_key and url.lower().startswith("http://"):
+            logger.warning("QDRANT_API_KEY is configured with a plaintext http:// QDRANT_URL")
+    else:
+        kwargs["host"] = qdrant_cfg.get("host", "localhost")
+        kwargs["port"] = qdrant_cfg.get("port", 6333)
+    if api_key:
+        kwargs["api_key"] = api_key
+    env_https = os.environ.get("QDRANT_HTTPS", "")
+    if env_https:
+        https = env_https.strip().lower() in ("1", "true", "yes", "on")
+    elif "https" in qdrant_cfg:
+        https = bool(qdrant_cfg.get("https"))
+    else:
+        https = bool(api_key)
+    if https and not url:
+        kwargs["https"] = True
+    kwargs["timeout"] = float(qdrant_cfg.get("timeout", 2.0))
+    return kwargs
+
+
 @router.get(
     "/health",
     response_model=HealthResponse,
@@ -362,6 +405,7 @@ def health_handler():
     }
 
     # Redis
+    rc = None
     try:
         from cache.redis_cache import RedisCache
 
@@ -369,21 +413,22 @@ def health_handler():
         checks["redis"] = rc.enabled
     except Exception as e:
         logger.debug(f"Redis health check failed: {e}")
+    finally:
+        _close_client(rc)
 
     # Qdrant
+    _qc = None
     try:
-        from common.config import get_config_dict
-
-        _cfg = get_config_dict()
-        _qc = QdrantClient(
-            host=_cfg["qdrant"]["host"],
-            port=_cfg["qdrant"]["port"],
-        )
-        checks["qdrant"] = _qc.healthcheck()
+        _qc = QdrantClient(**_qdrant_client_kwargs(_config.get("qdrant", {})))
+        _qc.get_collections()
+        checks["qdrant"] = True
     except Exception as e:
         logger.debug(f"Qdrant health check failed: {e}")
+    finally:
+        _close_client(_qc)
 
     # Elasticsearch
+    es = None
     try:
         from elasticsearch import Elasticsearch
 
@@ -391,6 +436,8 @@ def health_handler():
         checks["elasticsearch"] = bool(es.ping())
     except Exception as e:
         logger.debug(f"Elasticsearch health check failed: {e}")
+    finally:
+        _close_client(es)
 
     overall = "healthy" if all(checks.values()) else "degraded"
 
@@ -542,14 +589,12 @@ def media_handler(
     metadata: dict | None = None
     doc_status = "active"
     found = False
+    client = None
 
     try:
         qdrant_cfg = _config.get("qdrant", {})
 
-        client = QdrantClient(
-            host=qdrant_cfg.get("host", "localhost"),
-            port=qdrant_cfg.get("port", 6333),
-        )
+        client = QdrantClient(**_qdrant_client_kwargs(qdrant_cfg))
         collection_name = _config.get("embedding", {}).get("text", {}).get("collection", "rag_text_768")
         active_epoch = _config.get("knowledge_version_epoch", "default")
 
@@ -578,6 +623,15 @@ def media_handler(
 
     except Exception as e:
         logger.warning(f"Qdrant 查询 doc_id={doc_id} 失败: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "dependency_unavailable",
+                "detail": "文档元数据服务暂不可用",
+            },
+        ) from e
+    finally:
+        _close_client(client)
 
     # ── 2. 检查文档是否存在 / 是否已归档 ──
     if not found:

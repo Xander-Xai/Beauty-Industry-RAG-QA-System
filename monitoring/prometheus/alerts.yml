@@ -21,6 +21,7 @@
 #   rag_http_request_duration_seconds{quantile=...} + _count   summary
 #   rag_redis_degraded_mode                  gauge (0/1, set by the real fallback path)
 #   rag_redis_degraded_events                counter
+#   rag_injection_scan_action_refused        counter (present from startup at 0)
 #   rag_uptime_seconds                       gauge
 #   up{job="rag-api"}                        provided by Prometheus itself
 #
@@ -155,3 +156,22 @@ groups:
             placeholder, not a measured capacity limit; this repository holds no
             load artifact that would justify a specific number.
           runbook: docs/slo-runbook.md#highlatency
+
+  - name: rag-safety
+    interval: 30s
+    rules:
+      - alert: RagInjectionScanRefusals
+        expr: increase(rag_injection_scan_action_refused[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+          slo: SLO-5
+        annotations:
+          summary: "Retrieval injection scan refused a request"
+          description: >-
+            {{ $value }} request(s) were refused because retrieved evidence
+            matched instruction-injection signatures in the last 5 minutes.
+            This is a DESIGN_TARGET escalation signal, not a measured baseline.
+            Review retrieval_injection_detected audit events for the affected
+            request ids; do not disable the scan policy to silence the alert.
+          runbook: docs/slo-runbook.md#injectionrefusal

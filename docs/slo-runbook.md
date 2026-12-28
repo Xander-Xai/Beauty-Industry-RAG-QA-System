@@ -86,8 +86,9 @@ production history, because no production history for this system exists.
 | `RagHighLatencyP95` | SLO-3 breach | [HighLatency](#highlatency) |
 | `RagRedisDegraded` | Redis degraded to process-local memory | [RedisUnavailable](#redisunavailable) |
 | `RagHighLoginRateLimit` | login rate limiting firing broadly | [RedisUnavailable](#redisunavailable) |
+| `RagInjectionScanRefusals` | retrieval injection scan refused a request | [InjectionRefusal](#injectionrefusal) |
 
-Those six rows are the complete rule set; `tests/monitoring/test_prometheus_alerts.py`
+Those seven rows are the complete rule set; `tests/monitoring/test_prometheus_alerts.py`
 asserts both that every rule is covered here and that every rule references an emitted
 metric.
 
@@ -508,6 +509,56 @@ events, `/api/stats`, and a sample of failing queries with their request ids.
 **Recovery verification** — a sampled business question returns an answer backed
 by evidence from the restored epoch, and `/api/media/{doc_id}` authorizes
 correctly for at least two roles.
+
+---
+
+## InjectionRefusal
+
+**Alert** — `RagInjectionScanRefusals`: `rag_injection_scan_action_refused`
+increased over the last 5 minutes. The alert is a safety escalation signal, not
+a server-error indicator; a refusal is a deliberate policy outcome.
+
+**User impact** — The affected request receives a safe refusal instead of an
+answer built from retrieved text that matched instruction-injection signatures.
+Other requests are unaffected because quarantine and refusal are per-request and
+non-persistent.
+
+**Diagnosis**
+
+```bash
+# Locate the refusal audit events and affected request ids.
+grep '"action": "retrieval_injection_detected"' logs/*.log | tail -20
+# Inspect the current scan policy; do not weaken it just to clear the alert.
+python3 -c 'import json; print(json.load(open("config.json"))["retrieval"]["injection_scan"])'
+# Check the emitted counter and the refusal share of scanned documents.
+curl -s http://localhost:8000/api/metrics -H "Authorization: Bearer $TOKEN" | grep -E 'rag_injection_scan_action_refused|rag_injection_scan_documents'
+```
+
+**Immediate mitigation**
+
+1. Confirm from audit events whether the refusals are isolated to a document or
+   repeat across queries.
+2. If one document is responsible, remove or quarantine its source at the
+   knowledge layer according to the normal corpus review procedure.
+3. If refusals are widespread, check for a recent ingestion or retrieval change
+   and roll it back; do not disable the scan policy while investigating.
+
+**Degraded mode** — Requests whose retrieved evidence matches injection
+signatures are refused rather than answered. This is the intended fail-closed
+behavior for the affected request; unrelated requests continue normally.
+
+**Rollback** — Revert the ingestion or retrieval change that introduced the
+triggering content. The scan policy itself is not rolled back to silence an
+alert.
+
+**Evidence to collect** — Refusal count and window, sampled
+`retrieval_injection_detected` audit events with request ids, affected document
+ids, and the `/api/metrics` values for `rag_injection_scan_documents` and
+`rag_injection_scan_action_refused`.
+
+**Recovery verification** — `rag_injection_scan_action_refused` stops
+increasing over a fresh 5-minute window, the responsible document is no longer
+retrievable, and sampled queries succeed without injection-signature matches.
 
 ---
 

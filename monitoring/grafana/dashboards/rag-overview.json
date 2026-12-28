@@ -313,7 +313,7 @@
       "id": null,
       "type": "timeseries",
       "title": "p50 request latency",
-      "description": "rag_http_request_duration_seconds{quantile=\"0.50\"}.",
+      "description": "rag_http_request_duration_seconds{quantile=\"0.5\"}.",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -327,7 +327,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "rag_http_request_duration_seconds{quantile=\"0.50\"}",
+          "expr": "rag_http_request_duration_seconds{quantile=\"0.5\"}",
           "legendFormat": "{{instance}}"
         }
       ],
