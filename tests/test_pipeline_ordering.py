@@ -281,3 +281,30 @@ def test_write_cache_still_writes_for_clean_request():
     pipeline._write_cache(ctx)
 
     pipeline._cache.set.assert_called_once()
+
+
+# ── Ticket 06: _generate_outline uses LLMClient helper and route_chat content ──
+
+
+@pytest.mark.parametrize(
+    ("router_result", "expected"),
+    [
+        ({"content": '{"outline": ["适用范围", "使用限量"]}', "prefix_cache_hit": False}, ["适用范围", "使用限量"]),
+        ('{"outline": ["适用范围", "使用限量"]}', ["适用范围", "使用限量"]),
+    ],
+    ids=["dict-content", "string-content"],
+)
+def test_generate_outline_uses_llm_client_helper_and_extracts_content(router_result, expected):
+    pipeline = OnlineRAGPipeline.__new__(OnlineRAGPipeline)
+    llm = MagicMock()
+    llm._build_messages.return_value = [{"role": "system", "content": "prompt"}]
+    llm._resolve_endpoint.return_value = "gen_4b"
+    llm.router.route_chat.return_value = router_result
+    pipeline._llm_client = llm
+
+    ctx = _make_ctx()
+    outline = pipeline._generate_outline(ctx, "simple")
+
+    assert outline == expected
+    llm._build_messages.assert_called_once_with(ctx)
+    assert llm.router.route_chat.call_args.kwargs["messages"][0] == {"role": "system", "content": "prompt"}

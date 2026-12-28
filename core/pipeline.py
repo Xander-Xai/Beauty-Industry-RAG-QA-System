@@ -1267,7 +1267,7 @@ class OnlineRAGPipeline:
         要求模型输出 outline 列表，后续续写时按大纲定位未完成章节。
         """
         try:
-            messages = self._build_messages(ctx)
+            messages = self.llm_client._build_messages(ctx)
             messages.append(
                 {
                     "role": "user",
@@ -1280,12 +1280,20 @@ class OnlineRAGPipeline:
             )
 
             endpoint_key = self.llm_client._resolve_endpoint(target_model)
-            answer = self.llm_client.router.route_chat(
+            router_result = self.llm_client.router.route_chat(
                 endpoint_key,
                 messages=messages,
                 max_tokens=128,
                 temperature=0.0,
             )
+            if isinstance(router_result, dict):
+                answer = router_result.get("content", "")
+            elif isinstance(router_result, str):
+                answer = router_result
+            else:
+                answer = ""
+            if not isinstance(answer, str):
+                answer = ""
 
             # 解析 JSON 大纲
             import re
