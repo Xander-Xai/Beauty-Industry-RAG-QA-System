@@ -63,8 +63,8 @@ PyJWT>=2.8.0
 cryptography>=42.0.0
 bcrypt>=4.0.0
 
-# Phase 5: 压测
-locust>=2.20.0
+# Phase 5: 压测（已隔离至 requirements-loadtest.txt，不在生产镜像安装）
+# python3 -m pip install -r requirements-loadtest.txt
 
 # Phase 5: QLoRA 微调
 peft>=0.12.0

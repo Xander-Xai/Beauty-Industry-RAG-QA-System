@@ -382,6 +382,8 @@ def _qdrant_client_kwargs(qdrant_cfg: dict) -> dict:
         https = bool(api_key)
     if https and not url:
         kwargs["https"] = True
+    elif api_key and not url and not https:
+        logger.warning("QDRANT_API_KEY is configured with plaintext host/port connection (https=False)")
     kwargs["timeout"] = float(qdrant_cfg.get("timeout", 2.0))
     return kwargs
 

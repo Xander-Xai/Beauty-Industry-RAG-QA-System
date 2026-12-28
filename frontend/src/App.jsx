@@ -531,8 +531,8 @@ export default function App() {
         const err = await response.json().catch(() => ({}))
         const baseMessage = parseError(err) || `HTTP ${response.status}`
         if (response.status === 503) {
-          const retryAfter = err.retry_after ?? err.detail?.retry_after
-          const retrySuffix = retryAfter !== null && retryAfter !== undefined ? ` Retry after ${retryAfter} seconds.` : ''
+          const retryAfter = err?.retry_after ?? err?.detail?.retry_after
+          const retrySuffix = retryAfter !== null && retryAfter !== undefined && retryAfter !== '' ? ` Retry after ${retryAfter} seconds.` : ''
           throw new Error(`${baseMessage}${retrySuffix}`)
         }
         throw new Error(baseMessage)
