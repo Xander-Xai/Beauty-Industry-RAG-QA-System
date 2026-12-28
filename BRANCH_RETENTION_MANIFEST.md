@@ -51,3 +51,16 @@ in `main`'s tree.
 - no deletion or rewriting of `main` or any tag (`v2.4.0`,
   `safety-pre-merge-dirty`, `archive/*` were all left untouched);
 - no deletion of any branch carrying unique or unknown work.
+
+## 2026-12-29 Governance Pass (addendum)
+
+Baseline `origin/main`: `60734a08085b27ce360be04454a1429e7a273fdc`.
+
+| ref | kind | SHA at start | disposition | recovery |
+|---|---|---|---|---|
+| `main` | default | `60734a08085b27ce360be04454a1429e7a273fdc` | **retained** | — |
+| `feat/knowledge-graph-and-rule-engine-20261129` | remote + local | `19f39fc8c3bc9c6689c8a54103c8f517d339f119` | **retained** — open PR #189 (`8/8` required CI green, pending Owner merge decision) | PR #189 head |
+| `origin/threadfin` | stale remote-tracking ref (already deleted on GitHub) | `3069ab9f339d707bbaa0e5f4bb93937e0d3e9764` | **pruned locally** after archiving local tag (branch carries unique README closeout section, `tests/validation/test_workflow_docs.py`, old ADR) | local tag `archive/threadfin-3069ab9` |
+| `Xander-Xai/crinoid` | local branch | `9269e085fdd949bca55670590957c6e876e2c7a4` | **deleted locally** — tree `b379e88` is byte-identical to squash commit `ddbfb42` (PR #197, ancestor of `main`) | local tag `archive/Xander-Xai-crinoid-9269e08` |
+
+Local remote-tracking refs after cleanup: `origin/main` and `origin/feat/knowledge-graph-and-rule-engine-20261129` only. No force-push, history rewrite, remote tag push, PR merge, or Issue closure was performed.
