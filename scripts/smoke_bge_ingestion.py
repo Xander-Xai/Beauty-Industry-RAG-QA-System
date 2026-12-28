@@ -59,10 +59,9 @@ def run_smoke(model_path: str, dimension: int, batch_size: int, model_revision: 
 
     from qdrant_client import QdrantClient
 
-    from offline.document_processor import DocumentProcessor
     from offline.embeddings import BGETextEmbedder
     from offline.source_trust import managed_record
-    from offline.text_ingestion import QdrantTextWriter, TextIngestionService
+    from offline.text_ingestion import DocumentProcessor, QdrantTextWriter, TextIngestionService
 
     embedder = BGETextEmbedder(model_path, dimension, batch_size, model_revision=model_revision)
     documents = [
@@ -91,10 +90,10 @@ def run_smoke(model_path: str, dimension: int, batch_size: int, model_revision: 
 
     client = QdrantClient(":memory:")
     writer = QdrantTextWriter(client, "bge_smoke", dimension=dimension)
-    service = TextIngestionService(DocumentProcessor(), embedder, writer)
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
+        service = TextIngestionService(DocumentProcessor(source_root=tmp), embedder, writer)
         path = Path(tmp) / "smoke.txt"
         path.write_text("\n\n".join(documents), encoding="utf-8")
         chunks = service.ingest(
