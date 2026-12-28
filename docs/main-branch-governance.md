@@ -49,7 +49,7 @@ diff。契约是声明式的：期望值写死在脚本里，**不会**从 live 
 | 项 | 值 | 理由 |
 | --- | --- | --- |
 | `required_status_checks.strict` | `true` | 要求分支与 `main` 同步后才可合并，保证 CI 校验的就是将要落地的树 |
-| `required_status_checks.contexts` | 9 项，见下 | 全部经真实 check-run 验证 |
+| `required_status_checks.contexts` | 8 项，见下 | 全部经真实 check-run 验证（2026-12-29 `scripts/branch_protection.sh verify` 复核 `11/11` 通过） |
 | `enforce_admins` | `true` | 规则对仓库管理员同样生效，否则保护形同虚设 |
 | `allow_force_pushes` | `false` | 禁止 force push |
 | `allow_deletions` | `false` | 禁止删除分支 |
