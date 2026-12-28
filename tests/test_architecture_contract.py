@@ -671,12 +671,12 @@ def test_rewrite_path_qdrant_failure_diagnostic_is_reachable(monkeypatch, caplog
         "the Qdrant-failure warning is unreachable for the rewrite recall path; "
         f"records={[record.message for record in caplog.records]}"
     )
-    assert any(
-        "rewrite_variants" in message for message in warnings
-    ), f"the warning must name the degraded path, got {warnings}"
-    assert not any(
-        "触发 ES Fallback" in message for message in warnings
-    ), f"the warning must not claim the fallback ran, got {warnings}"
+    assert any("rewrite_variants" in message for message in warnings), (
+        f"the warning must name the degraded path, got {warnings}"
+    )
+    assert not any("触发 ES Fallback" in message for message in warnings), (
+        f"the warning must not claim the fallback ran, got {warnings}"
+    )
 
 
 def test_qdrant_failure_does_not_trigger_the_es_fallback(monkeypatch, caplog):
@@ -740,8 +740,8 @@ def test_qdrant_failure_does_not_trigger_the_es_fallback(monkeypatch, caplog):
             },
         )
 
-    assert (
-        len({r.doc_id for r in outcome.results}) >= FALLBACK_MIN_DOC_IDS
-    ), "the surviving path must clear the fallback threshold for this test to mean anything"
+    assert len({r.doc_id for r in outcome.results}) >= FALLBACK_MIN_DOC_IDS, (
+        "the surviving path must clear the fallback threshold for this test to mean anything"
+    )
     assert fallback_calls == [], "a failing Qdrant path must not independently start the ES fallback"
     assert any("rewrite_variants" in record.message for record in caplog.records)
