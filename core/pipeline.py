@@ -855,10 +855,12 @@ class OnlineRAGPipeline:
             ctx.request_id, input_tokens, ctx.max_output_tokens, business_type
         )
         ctx.kv_pressure_at_entry = self.admission.get_pressure()
+        ctx._admission_admitted = bool(admitted)
         return admitted, reason, priority
 
     def _handle_rejection(self, ctx, reason: str) -> str:
         """处理准入拒绝 - 按优先级降级（PRD §5.2.5 / §9 + 审计拦截原因记录）"""
+        ctx._admission_admitted = False
         # PRD §9: P2 极端过载返回 503
         if reason in ("critical_p2_rejected",):
             # The status travels out of band on `http_status_override`, not inside
